@@ -24,7 +24,7 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.runBout.firebase",
+      "package": "com.runbout.firebase",
       "googleServicesFile": "./google-services.json"
     },
     "web": {

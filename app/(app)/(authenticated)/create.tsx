@@ -1,0 +1,30 @@
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import React from "react";
+import { Alert, SafeAreaView, Text, TouchableOpacity, View } from "react-native";
+import CreateEventForm from "@/components/CreateEventForm";
+
+const Create = () => {
+  const handleEventSubmit = (data: { eventName: string }) => {
+    Alert.alert("Success", `Event "${data.eventName}" created!`);
+  };
+
+  return (
+    <SafeAreaView className="flex-1 bg-[#EBEFF2]">
+      <View className="mx-5 my-5 flex-row items-center justify-between">
+        <Text className="text-3xl font-bold">Create</Text>
+        <TouchableOpacity onPress={()=>router.navigate('/(app)/(authenticated)/home')}>
+          <Ionicons name="close" size={28} color={"#3B3B38"}/>
+        </TouchableOpacity>
+      </View>
+      
+      <View className="px-8 mt-8">
+        <View className="w-full max-w-sm mx-auto">
+          <CreateEventForm onSubmit={handleEventSubmit} />
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+};
+
+export default Create;

@@ -3,11 +3,15 @@
 import Button from "@/components/Button";
 import SocialCard from "@/components/SocialCard";
 import { zodResolver } from "@hookform/resolvers/zod";
+import auth from "@react-native-firebase/auth";
+import { GoogleSignin } from "@react-native-google-signin/google-signin";
+import { getFirestore, doc, setDoc, getDoc, serverTimestamp } from "@react-native-firebase/firestore";
 import Checkbox from "expo-checkbox";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
+  Alert,
   Dimensions,
   Image,
   ImageBackground,
@@ -18,19 +22,20 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { z } from "zod";
+import { loginSchema, LoginFormData } from "@/schemas/auth";
 
-const loginSchema = z.object({
-  email: z.string().email("Please enter a valid email address"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-  rememberMe: z.boolean(),
-});
-
-type LoginFormData = z.infer<typeof loginSchema>;
 
 const Page = () => {
   const [showPassword, setShowPassword] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const { width, height } = Dimensions.get("window");
+
+  useEffect(() => {
+    // Configure Google Sign-In
+    GoogleSignin.configure({
+      webClientId: '321728085481-uilrfu4omeud5t6uegk86qek7dlv6jeu.apps.googleusercontent.com',
+    });
+  }, []);
 
   const {
     control,
@@ -51,12 +56,138 @@ const Page = () => {
   };
 
   const handleLogin = async (data: LoginFormData) => {
-    console.log("Login data:", data);
-    // Add your login logic here
+    try {
+      console.log("Attempting login with:", data.email);
+      
+      const userCredential = await auth().signInWithEmailAndPassword(
+        data.email,
+        data.password
+      );
+      
+      console.log("Login successful:", userCredential.user.email);
+      
+      // Navigation will be handled by the auth state listener in _layout.tsx
+      // No need to manually navigate here
+      
+    } catch (error: any) {
+      console.error("Login error:", error);
+      
+      let errorMessage = "An error occurred during login. Please try again.";
+      
+      switch (error.code) {
+        case 'auth/user-not-found':
+          errorMessage = "No account found with this email address.";
+          break;
+        case 'auth/wrong-password':
+          errorMessage = "Incorrect password. Please try again.";
+          break;
+        case 'auth/invalid-email':
+          errorMessage = "Please enter a valid email address.";
+          break;
+        case 'auth/user-disabled':
+          errorMessage = "This account has been disabled.";
+          break;
+        case 'auth/too-many-requests':
+          errorMessage = "Too many failed login attempts. Please try again later.";
+          break;
+        case 'auth/network-request-failed':
+          errorMessage = "Network error. Please check your connection and try again.";
+          break;
+        default:
+          errorMessage = error.message || errorMessage;
+      }
+      
+      Alert.alert("Login Failed", errorMessage);
+    }
   };
 
   const handleSignUpBtn = () => {
     router.push('/signup');
+  };
+
+  const handleGoogleSignIn = async () => {
+    try {
+      setGoogleLoading(true);
+      
+      // Check if device supports Google Play Services
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      
+      // Get user info from Google
+      const userInfo = await GoogleSignin.signIn();
+      
+      // Create a Google credential with the token
+      const googleCredential = auth.GoogleAuthProvider.credential(
+        userInfo.data?.idToken || null
+      );
+      
+      // Sign-in the user with the credential
+      const userCredential = await auth().signInWithCredential(googleCredential);
+      const user = userCredential.user;
+      
+      // Check if user document exists in Firestore
+      const db = getFirestore();
+      const userDocRef = doc(db, 'users', user.uid);
+      
+      try {
+        const userDoc = await getDoc(userDocRef);
+        
+        if (!userDoc.exists()) {
+          // New user - create user document
+          const displayName = user.displayName || '';
+          const nameParts = displayName.split(' ');
+          const firstName = nameParts[0] || '';
+          const lastName = nameParts.slice(1).join(' ') || '';
+          
+          await setDoc(userDocRef, {
+            firstName: firstName,
+            lastName: lastName,
+            email: user.email,
+            dateOfBirth: {
+              day: null,
+              month: null,
+              year: null
+            },
+            onboardingCompleted: false,
+            selectedSports: [],
+            signUpMethod: 'google',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+        }
+        
+        console.log('Google Sign-In successful:', user.email);
+        // Navigation handled by auth state listener in _layout.tsx
+        
+      } catch (firestoreError) {
+        console.error('Error handling user document:', firestoreError);
+        Alert.alert('Warning', 'Signed in successfully but failed to save user data.');
+      }
+      
+    } catch (error: any) {
+      console.error('Google Sign-In Error:', error);
+      
+      let errorMessage = 'Google sign-in failed. Please try again.';
+      
+      if (error.code) {
+        switch (error.code) {
+          case 'auth/account-exists-with-different-credential':
+            errorMessage = 'An account exists with this email using a different sign-in method.';
+            break;
+          case 'auth/network-request-failed':
+            errorMessage = 'Network error. Please check your connection and try again.';
+            break;
+          case 'auth/user-disabled':
+            errorMessage = 'This account has been disabled.';
+            break;
+          default:
+            errorMessage = error.message || errorMessage;
+        }
+      }
+      
+      Alert.alert('Google Sign-In Failed', errorMessage);
+    } finally {
+      setGoogleLoading(false);
+    }
   };
 
   return (
@@ -68,7 +199,7 @@ const Page = () => {
       <SafeAreaView className="mt-16 flex-1 items-center justify-start p-4">
         <Image
           source={require("@/assets/images/Runbout_partial.png")}
-          className="mb-2 w-24"
+          className="-mt-2 w-24"
           resizeMode="contain"
         />
         <View className="mb-12 w-[70%] text-center">
@@ -167,14 +298,37 @@ const Page = () => {
             <View className="h-px flex-1 bg-gray-400" />
           </View>
           <View className="mt-8 w-full flex-row items-center justify-around">
-            <SocialCard
-              icon={
-                <Image
-                  source={require("@/assets/images/icons/Google_social.png")}
-                />
-              }
-              onPress={() => console.log("google login")}
-            />
+            <TouchableOpacity
+              onPress={handleGoogleSignIn}
+              disabled={googleLoading}
+              style={{
+                width: 94,
+                height: 82,
+                backgroundColor: googleLoading ? '#f0f0f0' : '#ffffff',
+                borderRadius: 12,
+                justifyContent: 'center',
+                alignItems: 'center',
+                shadowColor: '#000',
+                shadowOffset: {
+                  width: 0,
+                  height: 2,
+                },
+                shadowOpacity: 0.1,
+                shadowRadius: 3.84,
+                elevation: 5,
+              }}
+              activeOpacity={0.7}
+            >
+              <Image
+                source={require("@/assets/images/icons/Google_social.png")}
+                style={{
+                  width: 32,
+                  height: 32,
+                  opacity: googleLoading ? 0.5 : 1,
+                }}
+                resizeMode="contain"
+              />
+            </TouchableOpacity>
             <SocialCard
               icon={
                 <Image

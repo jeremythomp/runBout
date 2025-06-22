@@ -1,9 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import auth from "@react-native-firebase/auth";
+import auth, { getAuth, createUserWithEmailAndPassword, fetchSignInMethodsForEmail, updateProfile } from "@react-native-firebase/auth";
+import { getFirestore, doc, setDoc, getDoc, serverTimestamp } from "@react-native-firebase/firestore";
 import { FirebaseError } from "firebase/app";
-import React, { useState } from "react";
+import { GoogleSignin } from "@react-native-google-signin/google-signin";
+import React, { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
+  Alert,
   Image,
   KeyboardAvoidingView,
   Text,
@@ -11,59 +14,9 @@ import {
   View,
 } from "react-native";
 import { TextInput } from "react-native-gesture-handler";
-import { z } from "zod";
+import { signupSchema, SignupFormData } from "@/schemas/auth";
 import SocialCard from "./SocialCard";
 
-const signupSchema = z
-  .object({
-    firstName: z
-      .string()
-      .min(1, "First name is required")
-      .max(50, "First name must be less than 50 characters"),
-    lastName: z
-      .string()
-      .min(1, "Last name is required")
-      .max(50, "Last name must be less than 50 characters"),
-    day: z
-      .string()
-      .min(1, "Day is required")
-      .regex(/^(0?[1-9]|[12][0-9]|3[01])$/, "Please enter a valid day (1-31)"),
-    month: z
-      .string()
-      .min(1, "Month is required")
-      .regex(/^(0?[1-9]|1[0-2])$/, "Please enter a valid month (1-12)"),
-    year: z
-      .string()
-      .min(4, "Year is required")
-      .regex(/^(19|20)\d{2}$/, "Please enter a valid year"),
-    email: z.string().email("Please enter a valid email address"),
-    password: z
-      .string()
-      .min(8, "Password must be at least 8 characters")
-      .regex(
-        /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
-        "Password must contain at least one uppercase letter, one lowercase letter, and one number"
-      ),
-    confirmPassword: z.string().min(1, "Please confirm your password"),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords don't match",
-    path: ["confirmPassword"],
-  })
-  .refine(
-    (data) => {
-      const currentYear = new Date().getFullYear();
-      const birthYear = parseInt(data.year);
-      const age = currentYear - birthYear;
-      return age >= 13;
-    },
-    {
-      message: "You must be at least 13 years old",
-      path: ["year"],
-    }
-  );
-
-type SignupFormData = z.infer<typeof signupSchema>;
 
 interface SignupFormProps {
   onSubmit?: (data: SignupFormData) => void;
@@ -90,12 +43,55 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
   });
 
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
-  const signUp = async () => {
+  useEffect(() => {
+    // Configure Google Sign-In
+    GoogleSignin.configure({
+      webClientId: '321728085481-uilrfu4omeud5t6uegk86qek7dlv6jeu.apps.googleusercontent.com',
+    });
+  }, []);
+
+  const signUp = async (data: SignupFormData) => {
     setLoading(true);
     try {
-      await auth().createUserWithEmailAndPassword(email, password);
-      alert("Check your emails!");
+      const auth = getAuth();
+      const db = getFirestore();
+      
+      // Check if user already exists
+      const signInMethods = await fetchSignInMethodsForEmail(auth, data.email);
+      if (signInMethods.length > 0) {
+        alert("An account with this email already exists. Please use a different email or try logging in.");
+        return;
+      }
+
+      // Create user account
+      const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
+      const user = userCredential.user;
+      
+      // Update user profile
+      await updateProfile(user, {
+        displayName: `${data.firstName} ${data.lastName}`
+      });
+
+      // Store additional user data in Firestore
+      await setDoc(doc(db, 'users', user.uid), {
+        firstName: data.firstName,
+        lastName: data.lastName,
+        email: data.email,
+        dateOfBirth: {
+          day: parseInt(data.day),
+          month: parseInt(data.month),
+          year: parseInt(data.year)
+        },
+        onboardingCompleted: false,
+        selectedSports: [],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      alert("Account created successfully! You are now logged in.");
+      
     } catch (e: any) {
       const err = e as FirebaseError;
       alert("Registration failed: " + err.message);
@@ -107,7 +103,100 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
   const handleFormSubmit = async (data: SignupFormData) => {
     await signUp(data);
     if (onSubmit) {
-      await onSubmit(data);
+      onSubmit(data);
+    }
+  };
+
+  const handleGoogleSignUp = async () => {
+    try {
+      setGoogleLoading(true);
+      
+      // Check if device supports Google Play Services
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      
+      // Get user info from Google
+      const userInfo = await GoogleSignin.signIn();
+      
+      // Create a Google credential with the token
+      const googleCredential = auth.GoogleAuthProvider.credential(
+        userInfo.data?.idToken || null
+      );
+      
+      // Sign-in the user with the credential
+      const userCredential = await auth().signInWithCredential(googleCredential);
+      const user = userCredential.user;
+      
+      // Check if this is a new user or existing user
+      const db = getFirestore();
+      const userDocRef = doc(db, 'users', user.uid);
+      
+      try {
+        const userDoc = await getDoc(userDocRef);
+        
+        if (!userDoc.exists()) {
+          // New user - create user document in Firestore
+          const displayName = user.displayName || '';
+          const nameParts = displayName.split(' ');
+          const firstName = nameParts[0] || '';
+          const lastName = nameParts.slice(1).join(' ') || '';
+          
+          await setDoc(userDocRef, {
+            firstName: firstName,
+            lastName: lastName,
+            email: user.email,
+            dateOfBirth: {
+              day: null,
+              month: null,
+              year: null
+            },
+            onboardingCompleted: false,
+            selectedSports: [],
+            signUpMethod: 'google',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          
+          Alert.alert(
+            'Account Created',
+            'Your Google account has been successfully linked! Please complete your profile.',
+            [{ text: 'OK' }]
+          );
+        } else {
+          Alert.alert(
+            'Welcome Back',
+            'You have successfully signed in with Google!',
+            [{ text: 'OK' }]
+          );
+        }
+      } catch (firestoreError) {
+        console.error('Error creating user document:', firestoreError);
+        Alert.alert('Error', 'Account created but failed to save user data. Please try again.');
+      }
+      
+    } catch (error: any) {
+      console.error('Google Sign-Up Error:', error);
+      
+      let errorMessage = 'Google sign-up failed. Please try again.';
+      
+      if (error.code) {
+        switch (error.code) {
+          case 'auth/account-exists-with-different-credential':
+            errorMessage = 'An account already exists with this email using a different sign-in method.';
+            break;
+          case 'auth/email-already-in-use':
+            errorMessage = 'This email is already registered. Please try signing in instead.';
+            break;
+          case 'auth/network-request-failed':
+            errorMessage = 'Network error. Please check your connection and try again.';
+            break;
+          default:
+            errorMessage = error.message || errorMessage;
+        }
+      }
+      
+      Alert.alert('Google Sign-Up Failed', errorMessage);
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -332,14 +421,37 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
         <View className="h-px flex-1 bg-gray-400" />
       </View>
       <View className="mt-8 w-full flex-row items-center justify-around">
-        <SocialCard
-          icon={
-            <Image
-              source={require("@/assets/images/icons/Google_social.png")}
-            />
-          }
-          onPress={() => console.log("google login")}
-        />
+        <TouchableOpacity
+          onPress={handleGoogleSignUp}
+          disabled={googleLoading}
+          style={{
+            width: 94,
+            height: 82,
+            backgroundColor: googleLoading ? '#f0f0f0' : '#ffffff',
+            borderRadius: 12,
+            justifyContent: 'center',
+            alignItems: 'center',
+            shadowColor: '#000',
+            shadowOffset: {
+              width: 0,
+              height: 2,
+            },
+            shadowOpacity: 0.1,
+            shadowRadius: 3.84,
+            elevation: 5,
+          }}
+          activeOpacity={0.7}
+        >
+          <Image
+            source={require("@/assets/images/icons/Google_social.png")}
+            style={{
+              width: 32,
+              height: 32,
+              opacity: googleLoading ? 0.5 : 1,
+            }}
+            resizeMode="contain"
+          />
+        </TouchableOpacity>
         <SocialCard
           icon={
             <Image
