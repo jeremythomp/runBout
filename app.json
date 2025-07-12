@@ -13,9 +13,15 @@
     },
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "fonts": [
+      "./assets/fonts/Inter-Regular.ttf",
+      "./assets/fonts/Inter-Medium.ttf",
+      "./assets/fonts/Inter-SemiBold.ttf",
+      "./assets/fonts/Inter-Bold.ttf"
+    ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.runBout.firebase",
+      "bundleIdentifier": "com.runbout.firebase",
       "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {

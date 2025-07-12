@@ -20,6 +20,11 @@ export const createEventSchema = z.object({
   }).refine((date) => date > new Date(), {
     message: "End date and time must be in the future",
   }),
+  description: z.string().optional(),
+  maxParticipants: z.number().min(2, "Maximum participants must be at least 2"),
+  visibility: z.enum(["public", "private"], {
+    required_error: "Event visibility is required",
+  }),
 }).refine((data) => data.endDateTime > data.startDateTime, {
   message: "End time must be after start time",
   path: ["endDateTime"],

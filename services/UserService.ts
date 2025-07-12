@@ -1,4 +1,4 @@
-import auth from "@react-native-firebase/auth";
+import { getAuth } from "@react-native-firebase/auth";
 import { doc, getFirestore, updateDoc } from "@react-native-firebase/firestore";
 
 const db = getFirestore();
@@ -8,7 +8,8 @@ const db = getFirestore();
  */
 export const updateUserSports = async (selectedSports: string[]): Promise<void> => {
   try {
-    const user = auth().currentUser;
+    const auth = getAuth();
+    const user = auth.currentUser;
     
     if (!user) {
       throw new Error("No authenticated user found");
@@ -33,7 +34,8 @@ export const updateUserSports = async (selectedSports: string[]): Promise<void> 
  */
 export const completeOnboarding = async (selectedSports: string[]): Promise<void> => {
   try {
-    const user = auth().currentUser;
+    const auth = getAuth();
+    const user = auth.currentUser;
     
     if (!user) {
       throw new Error("No authenticated user found");

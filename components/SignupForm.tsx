@@ -1,20 +1,22 @@
+import { SignupFormData, signupSchema } from "@/schemas/auth";
 import { zodResolver } from "@hookform/resolvers/zod";
-import auth, { getAuth, createUserWithEmailAndPassword, fetchSignInMethodsForEmail, updateProfile } from "@react-native-firebase/auth";
-import { getFirestore, doc, setDoc, getDoc, serverTimestamp } from "@react-native-firebase/firestore";
-import { FirebaseError } from "firebase/app";
+import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, getAuth, GoogleAuthProvider, signInWithCredential, updateProfile } from "@react-native-firebase/auth";
+import { doc, getDoc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
+import { FirebaseError } from "firebase/app";
 import React, { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Text,
-  TouchableOpacity,
-  View,
+    Alert,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { TextInput } from "react-native-gesture-handler";
-import { signupSchema, SignupFormData } from "@/schemas/auth";
 import SocialCard from "./SocialCard";
 
 
@@ -48,7 +50,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
   useEffect(() => {
     // Configure Google Sign-In
     GoogleSignin.configure({
-      webClientId: '321728085481-uilrfu4omeud5t6uegk86qek7dlv6jeu.apps.googleusercontent.com',
+      webClientId: '321728085481-q4j1sjne0ks92rlsbc10ms0uurejtkki.apps.googleusercontent.com',
     });
   }, []);
 
@@ -118,12 +120,13 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
       const userInfo = await GoogleSignin.signIn();
       
       // Create a Google credential with the token
-      const googleCredential = auth.GoogleAuthProvider.credential(
+      const googleCredential = GoogleAuthProvider.credential(
         userInfo.data?.idToken || null
       );
       
       // Sign-in the user with the credential
-      const userCredential = await auth().signInWithCredential(googleCredential);
+      const auth = getAuth();
+      const userCredential = await signInWithCredential(auth, googleCredential);
       const user = userCredential.user;
       
       // Check if this is a new user or existing user
@@ -176,142 +179,169 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
     } catch (error: any) {
       console.error('Google Sign-Up Error:', error);
       
-      let errorMessage = 'Google sign-up failed. Please try again.';
-      
-      if (error.code) {
-        switch (error.code) {
-          case 'auth/account-exists-with-different-credential':
-            errorMessage = 'An account already exists with this email using a different sign-in method.';
-            break;
-          case 'auth/email-already-in-use':
-            errorMessage = 'This email is already registered. Please try signing in instead.';
-            break;
-          case 'auth/network-request-failed':
-            errorMessage = 'Network error. Please check your connection and try again.';
-            break;
-          default:
-            errorMessage = error.message || errorMessage;
-        }
+      // Handle null/undefined error or user cancellation gracefully
+      if (!error || error?.code === 'sign_in_cancelled' || error?.code === 'sign_in_required') {
+        // User cancelled sign-in or error is null/undefined, don't show error
+        return;
       }
       
-      Alert.alert('Google Sign-Up Failed', errorMessage);
+      let errorMessage = 'Google sign-up failed. Please try again.';
+      
+      // Only proceed with error handling if error exists
+      if (error) {
+        if (error.code) {
+          switch (error.code) {
+            case 'auth/account-exists-with-different-credential':
+              errorMessage = 'An account already exists with this email using a different sign-in method.';
+              break;
+            case 'auth/email-already-in-use':
+              errorMessage = 'This email is already registered. Please try signing in instead.';
+              break;
+            case 'auth/network-request-failed':
+              errorMessage = 'Network error. Please check your connection and try again.';
+              break;
+            default:
+              errorMessage = error.message || errorMessage;
+          }
+        } else if (error.message) {
+          // If there's no code but there's a message, use it
+          errorMessage = error.message;
+        }
+        
+        Alert.alert('Google Sign-Up Failed', errorMessage);
+      }
     } finally {
       setGoogleLoading(false);
     }
   };
 
   return (
-    <View className="gap-y-4">
-      <KeyboardAvoidingView className="gap-y-4">
-        <View className="flex-row items-center gap-x-2">
-          <Controller
-            control={control}
-            name="firstName"
-            render={({ field: { onChange, value } }) => (
-              <View className="flex-1">
-                <TextInput
-                  className="rounded-lg bg-white px-4 py-3 text-gray-900"
-                  placeholder="Enter first name"
-                  value={value}
-                  onChangeText={onChange}
-                  autoCapitalize="words"
-                />
-                {errors.firstName && (
-                  <Text className="mt-1 text-xs text-red-500">
-                    {errors.firstName.message}
-                  </Text>
-                )}
-              </View>
-            )}
-          />
-          <Controller
-            control={control}
-            name="lastName"
-            render={({ field: { onChange, value } }) => (
-              <View className="flex-1">
-                <TextInput
-                  className="rounded-lg bg-white px-4 py-3 text-gray-900"
-                  placeholder="Enter last name"
-                  value={value}
-                  onChangeText={onChange}
-                  autoCapitalize="words"
-                />
-                {errors.lastName && (
-                  <Text className="mt-1 text-xs text-red-500">
-                    {errors.lastName.message}
-                  </Text>
-                )}
-              </View>
-            )}
-          />
-        </View>
-        <Text>Date of Birth</Text>
-        <View className="flex-row gap-x-2">
-          <Controller
-            control={control}
-            name="day"
-            render={({ field: { onChange, value } }) => (
-              <View className="flex-1">
-                <TextInput
-                  className="rounded-lg bg-white px-4 py-3 text-center text-gray-900"
-                  placeholder="Day"
-                  value={value}
-                  onChangeText={onChange}
-                  keyboardType="numeric"
-                  maxLength={2}
-                />
-                {errors.day && (
-                  <Text className="mt-1 text-xs text-red-500">
-                    {errors.day.message}
-                  </Text>
-                )}
-              </View>
-            )}
-          />
-          <Controller
-            control={control}
-            name="month"
-            render={({ field: { onChange, value } }) => (
-              <View className="flex-1">
-                <TextInput
-                  className="rounded-lg bg-white px-4 py-3 text-center text-gray-900"
-                  placeholder="Month"
-                  value={value}
-                  onChangeText={onChange}
-                  keyboardType="numeric"
-                  maxLength={2}
-                />
-                {errors.month && (
-                  <Text className="mt-1 text-xs text-red-500">
-                    {errors.month.message}
-                  </Text>
-                )}
-              </View>
-            )}
-          />
-          <Controller
-            control={control}
-            name="year"
-            render={({ field: { onChange, value } }) => (
-              <View className="flex-1">
-                <TextInput
-                  className="rounded-lg bg-white px-4 py-3 text-center text-gray-900"
-                  placeholder="Year"
-                  value={value}
-                  onChangeText={onChange}
-                  keyboardType="numeric"
-                  maxLength={4}
-                />
-                {errors.year && (
-                  <Text className="mt-1 text-xs text-red-500">
-                    {errors.year.message}
-                  </Text>
-                )}
-              </View>
-            )}
-          />
-        </View>
-        <View className="flex gap-y-2">
+    <KeyboardAvoidingView 
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      className="gap-y-4"
+    >
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 20 }}
+      >
+        <View className="gap-y-4">
+          <View className="flex-row items-center gap-x-2">
+            <Controller
+              control={control}
+              name="firstName"
+              render={({ field: { onChange, value } }) => (
+                <View className="flex-1">
+                  <TextInput
+                    className="rounded-lg bg-white px-4 py-3 text-gray-900"
+                    placeholder="Enter first name"
+                    placeholderTextColor="#9CA3AF"
+                    value={value}
+                    onChangeText={onChange}
+                    autoCapitalize="words"
+                  />
+                  {errors.firstName && (
+                    <Text className="mt-1 text-xs text-red-500">
+                      {errors.firstName.message}
+                    </Text>
+                  )}
+                </View>
+              )}
+            />
+            <Controller
+              control={control}
+              name="lastName"
+              render={({ field: { onChange, value } }) => (
+                <View className="flex-1">
+                  <TextInput
+                    className="rounded-lg bg-white px-4 py-3 text-gray-900"
+                    placeholder="Enter last name"
+                    placeholderTextColor="#9CA3AF"
+                    value={value}
+                    onChangeText={onChange}
+                    autoCapitalize="words"
+                  />
+                  {errors.lastName && (
+                    <Text className="mt-1 text-xs text-red-500">
+                      {errors.lastName.message}
+                    </Text>
+                  )}
+                </View>
+              )}
+            />
+          </View>
+
+          {/* Date of Birth */}
+          <View className="flex-row items-center gap-x-2">
+            <Controller
+              control={control}
+              name="day"
+              render={({ field: { onChange, value } }) => (
+                <View className="flex-1">
+                  <TextInput
+                    className="rounded-lg bg-white px-4 py-3 text-gray-900"
+                    placeholder="DD"
+                    placeholderTextColor="#9CA3AF"
+                    value={value}
+                    onChangeText={onChange}
+                    keyboardType="numeric"
+                    maxLength={2}
+                  />
+                  {errors.day && (
+                    <Text className="mt-1 text-xs text-red-500">
+                      {errors.day.message}
+                    </Text>
+                  )}
+                </View>
+              )}
+            />
+            <Controller
+              control={control}
+              name="month"
+              render={({ field: { onChange, value } }) => (
+                <View className="flex-1">
+                  <TextInput
+                    className="rounded-lg bg-white px-4 py-3 text-gray-900"
+                    placeholder="MM"
+                    placeholderTextColor="#9CA3AF"
+                    value={value}
+                    onChangeText={onChange}
+                    keyboardType="numeric"
+                    maxLength={2}
+                  />
+                  {errors.month && (
+                    <Text className="mt-1 text-xs text-red-500">
+                      {errors.month.message}
+                    </Text>
+                  )}
+                </View>
+              )}
+            />
+            <Controller
+              control={control}
+              name="year"
+              render={({ field: { onChange, value } }) => (
+                <View className="flex-1">
+                  <TextInput
+                    className="rounded-lg bg-white px-4 py-3 text-gray-900"
+                    placeholder="YYYY"
+                    placeholderTextColor="#9CA3AF"
+                    value={value}
+                    onChangeText={onChange}
+                    keyboardType="numeric"
+                    maxLength={4}
+                  />
+                  {errors.year && (
+                    <Text className="mt-1 text-xs text-red-500">
+                      {errors.year.message}
+                    </Text>
+                  )}
+                </View>
+              )}
+            />
+          </View>
+
+          {/* Email */}
           <Controller
             control={control}
             name="email"
@@ -319,12 +349,12 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
               <View>
                 <TextInput
                   className="rounded-lg bg-white px-4 py-3 text-gray-900"
-                  placeholder="Enter your email"
+                  placeholder="Enter email"
+                  placeholderTextColor="#9CA3AF"
                   value={value}
                   onChangeText={onChange}
                   keyboardType="email-address"
                   autoCapitalize="none"
-                  autoCorrect={false}
                 />
                 {errors.email && (
                   <Text className="mt-1 text-xs text-red-500">
@@ -334,6 +364,8 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
               </View>
             )}
           />
+
+          {/* Password */}
           <Controller
             control={control}
             name="password"
@@ -341,12 +373,11 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
               <View>
                 <TextInput
                   className="rounded-lg bg-white px-4 py-3 text-gray-900"
-                  placeholder="Enter your password"
+                  placeholder="Enter password"
+                  placeholderTextColor="#9CA3AF"
                   value={value}
                   onChangeText={onChange}
                   secureTextEntry
-                  autoCapitalize="none"
-                  autoCorrect={false}
                 />
                 {errors.password && (
                   <Text className="mt-1 text-xs text-red-500">
@@ -356,6 +387,8 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
               </View>
             )}
           />
+
+          {/* Confirm Password */}
           <Controller
             control={control}
             name="confirmPassword"
@@ -363,12 +396,11 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
               <View>
                 <TextInput
                   className="rounded-lg bg-white px-4 py-3 text-gray-900"
-                  placeholder="Confirm your password"
+                  placeholder="Confirm password"
+                  placeholderTextColor="#9CA3AF"
                   value={value}
                   onChangeText={onChange}
                   secureTextEntry
-                  autoCapitalize="none"
-                  autoCorrect={false}
                 />
                 {errors.confirmPassword && (
                   <Text className="mt-1 text-xs text-red-500">
@@ -378,90 +410,65 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
               </View>
             )}
           />
-        </View>
-      </KeyboardAvoidingView>
-      {/* Submit Button */}
-      <TouchableOpacity
-        className="items-center rounded-xl bg-[#00B0FF] py-2"
-        onPress={handleSubmit(handleFormSubmit)}
-        activeOpacity={0.8}
-        disabled={isSubmitting || loading}
-      >
-        <Text className="text-lg font-semibold text-white">
-          {isSubmitting || loading ? "Creating Account..." : "Sign Up"}
-        </Text>
-      </TouchableOpacity>
 
-      <View className="gap-2">
-        <Text className="text-center text-sm font-light">
-          By signing up you are agreeing to our
-          <Text
-            onPress={() => console.log("Terms of Service")}
-            className="font-semibold text-[#00B0FF]"
+          {/* Sign Up Button */}
+          <TouchableOpacity
+            onPress={handleSubmit(handleFormSubmit)}
+            disabled={loading || isSubmitting}
+            className={`rounded-lg py-3 ${
+              loading || isSubmitting
+                ? "bg-gray-300"
+                : "bg-blue-600 active:bg-blue-700"
+            }`}
           >
-            {" "}
-            Terms of Service
-          </Text>
-          .
-        </Text>
-        <Text className="text-center text-sm font-light">
-          View our{" "}
-          <Text
-            onPress={() => console.log("Privacy Policy")}
-            className="font-semibold text-[#00B0FF]"
-          >
-            Privacy Policy
-          </Text>
-        </Text>
-      </View>
+            <Text className="text-center text-lg font-semibold text-white">
+              {loading ? "Creating Account..." : "Sign Up"}
+            </Text>
+          </TouchableOpacity>
 
-      <View className="my-4 flex-row items-center">
-        <View className="h-px flex-1 bg-gray-400" />
-        <Text className="text-md mx-2">Or continue with</Text>
-        <View className="h-px flex-1 bg-gray-400" />
-      </View>
-      <View className="mt-8 w-full flex-row items-center justify-around">
-        <TouchableOpacity
-          onPress={handleGoogleSignUp}
-          disabled={googleLoading}
-          style={{
-            width: 94,
-            height: 82,
-            backgroundColor: googleLoading ? '#f0f0f0' : '#ffffff',
-            borderRadius: 12,
-            justifyContent: 'center',
-            alignItems: 'center',
-            shadowColor: '#000',
-            shadowOffset: {
-              width: 0,
-              height: 2,
-            },
-            shadowOpacity: 0.1,
-            shadowRadius: 3.84,
-            elevation: 5,
-          }}
-          activeOpacity={0.7}
-        >
-          <Image
-            source={require("@/assets/images/icons/Google_social.png")}
-            style={{
-              width: 32,
-              height: 32,
-              opacity: googleLoading ? 0.5 : 1,
-            }}
-            resizeMode="contain"
-          />
-        </TouchableOpacity>
-        <SocialCard
-          icon={
-            <Image
-              source={require("@/assets/images/icons/facebook_social.png")}
+          {/* Divider */}
+          <View className="my-4 flex-row items-center">
+            <View className="h-px flex-1 bg-gray-300" />
+            <Text className="mx-3 text-gray-600">Or continue with</Text>
+            <View className="h-px flex-1 bg-gray-300" />
+          </View>
+
+          {/* Social Sign Up */}
+          <View className="flex-row items-center justify-center gap-x-4">
+            <TouchableOpacity
+              onPress={handleGoogleSignUp}
+              disabled={googleLoading}
+              className={`flex-1 rounded-lg border border-gray-300 py-3 ${
+                googleLoading ? "bg-gray-100" : "bg-white"
+              }`}
+            >
+              <View className="flex-row items-center justify-center">
+                <Image
+                  source={require("@/assets/images/icons/Google_social.png")}
+                  className="mr-2 h-6 w-6"
+                  resizeMode="contain"
+                />
+                <Text className="text-gray-700">
+                  {googleLoading ? "Signing up..." : "Google"}
+                </Text>
+              </View>
+            </TouchableOpacity>
+            
+            <SocialCard
+              icon={
+                <Image
+                  source={require("@/assets/images/icons/facebook_social.png")}
+                  className="h-6 w-6"
+                  resizeMode="contain"
+                />
+              }
+              onPress={() => console.log("Facebook signup")}
+              style={{ flex: 1 }}
             />
-          }
-          onPress={() => console.log("facebook login")}
-        />
-      </View>
-    </View>
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
 

@@ -1,16 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import * as Location from 'expo-location';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  Modal,
-  TextInput,
-  Alert,
-  ActivityIndicator,
-  Platform,
+    ActivityIndicator,
+    Alert,
+    Modal,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import MapView, { Marker, Region } from 'react-native-maps';
-import * as Location from 'expo-location';
 
 export interface LocationData {
   latitude: number;
@@ -50,6 +49,8 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       });
     }
   }, [value]);
+
+
 
   const getCurrentLocation = async () => {
     setIsLoadingCurrentLocation(true);
@@ -165,9 +166,9 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
     <>
       <TouchableOpacity
         onPress={() => setIsModalVisible(true)}
-        className="flex-row items-center rounded-lg border border-gray-200 bg-white px-4 py-3"
+        className="flex-row items-center rounded-xl border border-gray-200 bg-white px-4 py-3"
       >
-        <Text className="mr-4 font-medium text-gray-700">Location</Text>
+        <Text className="mr-4 font-medium text-[#969696]">Location</Text>
         <Text
           className={`flex-1 text-right ${selectedLocation ? 'text-gray-700' : 'text-gray-400'}`}
           numberOfLines={1}
@@ -231,14 +232,26 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
           </View>
 
           {/* Map */}
-          <View className="flex-1">
+          <View className="flex-1" style={{ minHeight: 400 }}>
             <MapView
-              style={{ flex: 1 }}
+              style={{ 
+                flex: 1, 
+                width: '100%',
+                height: 400,
+                backgroundColor: '#f5f5f5'
+              }}
               region={region}
               onRegionChangeComplete={setRegion}
               onPress={handleMapPress}
               showsUserLocation={true}
               showsMyLocationButton={false}
+              mapType="standard"
+              initialRegion={{
+                latitude: 13.1939,
+                longitude: -59.5432,
+                latitudeDelta: 0.0922,
+                longitudeDelta: 0.0421,
+              }}
             >
               {selectedLocation && (
                 <Marker

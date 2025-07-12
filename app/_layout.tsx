@@ -1,58 +1,30 @@
 import "@/global.css";
-import { getAuth, onAuthStateChanged, FirebaseAuthTypes } from "@react-native-firebase/auth";
-import { getFirestore, doc, getDoc } from "@react-native-firebase/firestore";
+import { FirebaseAuthTypes, getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
+import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import {
-  DarkTheme,
-  DefaultTheme,
-  ThemeProvider,
+    DarkTheme,
+    DefaultTheme,
+    ThemeProvider,
 } from "@react-navigation/native";
+import { useFonts } from "expo-font";
 import { Slot, router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
-const InitialLayout = ({ user, initializing }: { user: FirebaseAuthTypes.User | null; initializing: boolean }) => {
-  useEffect(() => {
-    if (initializing) return;
-    
-    if (!user) {
-      // User not authenticated, redirect to public routes
-      router.replace("/");
-    } else {
-      // User authenticated, check if onboarding is completed
-      checkOnboardingStatus(user);
-    }
-  }, [user, initializing]);
-  
-  const checkOnboardingStatus = async (user: FirebaseAuthTypes.User) => {
-    try {
-      const db = getFirestore();
-      const userDoc = await getDoc(doc(db, "users", user.uid));
-      
-      if (userDoc.exists()) {
-        const userData = userDoc.data();
-        if (userData?.onboardingCompleted) {
-          router.replace("/home");
-        } else {
-          router.replace("/onboarding");
-        }
-      } else {
-        // User document doesn't exist, redirect to onboarding
-        router.replace("/onboarding");
-      }
-    } catch (error) {
-      console.error("Error checking onboarding status:", error);
-      router.replace("/onboarding");
-    }
-  };
-  
-  return <Slot />;
-};
-
 export default function RootLayout() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState<FirebaseAuthTypes.User | null>(null);
+  const colorScheme = useColorScheme();
+
+  // Load Inter fonts
+  const [fontsLoaded] = useFonts({
+    'Inter': require('@/assets/fonts/Inter-Regular.ttf'),
+    'Inter-Medium': require('@/assets/fonts/Inter-Medium.ttf'),
+    'Inter-SemiBold': require('@/assets/fonts/Inter-SemiBold.ttf'),
+    'Inter-Bold': require('@/assets/fonts/Inter-Bold.ttf'),
+  });
 
   const onUserAuthStateChanged = useCallback((user: FirebaseAuthTypes.User | null) => {
     console.log("onAuthStateChanged", user);
@@ -66,11 +38,46 @@ export default function RootLayout() {
     return subscriber;
   }, [onUserAuthStateChanged]);
 
-  const colorScheme = useColorScheme();
+  useEffect(() => {
+    if (initializing) return;
+    
+    if (!user) {
+      router.replace("/(auth)");
+    } else {
+      checkOnboardingStatus(user);
+    }
+  }, [user, initializing]);
+
+  const checkOnboardingStatus = async (user: FirebaseAuthTypes.User) => {
+    try {
+      const db = getFirestore();
+      const userDoc = await getDoc(doc(db, "users", user.uid));
+      
+      if (userDoc.exists()) {
+        const userData = userDoc.data();
+        if (userData?.onboardingCompleted) {
+          router.replace("/(app)/(tabs)/(home)");
+        } else {
+          router.replace("/(onboarding)");
+        }
+      } else {
+        router.replace("/(onboarding)");
+      }
+    } catch (error) {
+      console.error("Error checking onboarding status:", error);
+      router.replace("/(onboarding)");
+    }
+  };
+
+  // Show loading screen while fonts are loading
+  if (!fontsLoaded) {
+    return null;
+  }
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-        <InitialLayout user={user} initializing={initializing} />
+        <Slot />
         <StatusBar style="auto" />
       </ThemeProvider>
     </GestureHandlerRootView>
