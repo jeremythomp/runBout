@@ -1,4 +1,5 @@
 import { SignupFormData, signupSchema } from "@/schemas/auth";
+import { getSocialIcon } from "@/utils/icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, getAuth, GoogleAuthProvider, signInWithCredential, updateProfile } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
@@ -88,6 +89,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
         },
         onboardingCompleted: false,
         selectedSports: [],
+        friends: [],
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -154,6 +156,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
             },
             onboardingCompleted: false,
             selectedSports: [],
+            friends: [],
             signUpMethod: 'google',
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
@@ -434,36 +437,55 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
           </View>
 
           {/* Social Sign Up */}
-          <View className="flex-row items-center justify-center gap-x-4">
+          <View className="flex-row items-center justify-between gap-x-4">
             <TouchableOpacity
               onPress={handleGoogleSignUp}
               disabled={googleLoading}
-              className={`flex-1 rounded-lg border border-gray-300 py-3 ${
-                googleLoading ? "bg-gray-100" : "bg-white"
-              }`}
+              style={{
+                width: 94,
+                height: 82,
+                backgroundColor: googleLoading ? '#f0f0f0' : '#ffffff',
+                borderRadius: 12,
+                justifyContent: 'center',
+                alignItems: 'center',
+                shadowColor: '#000',
+                shadowOffset: {
+                  width: 0,
+                  height: 2,
+                },
+                shadowOpacity: 0.1,
+                shadowRadius: 3.84,
+                elevation: 5,
+              }}
+              activeOpacity={0.7}
             >
               <View className="flex-row items-center justify-center">
                 <Image
-                  source={require("@/assets/images/icons/Google_social.png")}
-                  className="mr-2 h-6 w-6"
+                  source={getSocialIcon('google')}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    opacity: googleLoading ? 0.5 : 1,
+                  }}
                   resizeMode="contain"
                 />
-                <Text className="text-gray-700">
-                  {googleLoading ? "Signing up..." : "Google"}
-                </Text>
               </View>
             </TouchableOpacity>
             
             <SocialCard
               icon={
                 <Image
-                  source={require("@/assets/images/icons/facebook_social.png")}
-                  className="h-6 w-6"
+                  source={getSocialIcon('facebook')}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    opacity: googleLoading ? 0.5 : 1,
+                  }}
                   resizeMode="contain"
                 />
               }
-              onPress={() => console.log("Facebook signup")}
-              style={{ flex: 1 }}
+              onPress={() => {}}
+             
             />
           </View>
         </View>

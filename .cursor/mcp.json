@@ -1,0 +1,31 @@
+{
+  "mcpServers": {
+    "figma": {
+      "command": "npx",
+      "args": ["-y", "figma-developer-mcp", "--stdio"],
+      "env": {
+        "FIGMA_API_KEY": "figd_IQbCMmhHFHBS-ejrRVhO9qDOro18_lDR2KeUB5Y9"
+      },
+      "working_directory": null,
+      "start_on_launch": true
+    },
+    "firebase": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "firebase-tools@latest",
+        "mcp",
+        "--dir",
+        "/Users/jeremythompson/Documents/GitHub/runBout",
+        "--only",
+        "auth,firestore,storage"
+      ]
+    },
+    "github": {
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer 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"
+      }
+    }
+  }
+}

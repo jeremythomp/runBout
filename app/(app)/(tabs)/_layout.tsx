@@ -1,3 +1,4 @@
+import { getUiIcon } from "@/utils/icons";
 import { Tabs } from "expo-router";
 import React from "react";
 import { Image } from "react-native";
@@ -27,12 +28,9 @@ export default function AppLayout() {
           title: "Home",
           tabBarIcon: ({ color, size }) => (
             <Image
-              source={require("../../../assets/images/icons/sports/Runbout_Icons__Home.png")}
-              style={{
-                width: size,
-                height: size,
-                tintColor: color,
-              }}
+              source={getUiIcon('home')}
+              style={{ width: size, height: size, tintColor: color }}
+              resizeMode="contain"
             />
           ),
         }}
@@ -43,28 +41,22 @@ export default function AppLayout() {
           title: "Map",
           tabBarIcon: ({ color, size }) => (
             <Image
-              source={require("../../../assets/images/icons/sports/Runbout_Icons__Map View.png")}
-              style={{
-                width: size,
-                height: size,
-                tintColor: color,
-              }}
+              source={getUiIcon('mapView')}
+              style={{ width: size, height: size, tintColor: color }}
+              resizeMode="contain"
             />
           ),
         }}
       />
       <Tabs.Screen
-        name="create"
+        name="(create)"
         options={{
           title: "Create",
           tabBarIcon: ({ color, size }) => (
             <Image
-              source={require("../../../assets/images/icons/sports/Runbout_Icons__Create .png")}
-              style={{
-                width: size,
-                height: size,
-                tintColor: color,
-              }}
+              source={getUiIcon('create')}
+              style={{ width: size, height: size, tintColor: color }}
+              resizeMode="contain"
             />
           ),
         }}
@@ -75,12 +67,9 @@ export default function AppLayout() {
           title: "Events",
           tabBarIcon: ({ color, size }) => (
             <Image
-              source={require("../../../assets/images/icons/sports/Runbout_Icons__Events.png")}
-              style={{
-                width: size,
-                height: size,
-                tintColor: color,
-              }}
+              source={getUiIcon('events')}
+              style={{ width: size, height: size, tintColor: color }}
+              resizeMode="contain"
             />
           ),
         }}
@@ -91,12 +80,9 @@ export default function AppLayout() {
           title: "Settings",
           tabBarIcon: ({ color, size }) => (
             <Image
-              source={require("../../../assets/images/icons/sports/Runbout_Icons__Settings.png")}
-              style={{
-                width: size,
-                height: size,
-                tintColor: color,
-              }}
+              source={getUiIcon('settings')}
+              style={{ width: size, height: size, tintColor: color }}
+              resizeMode="contain"
             />
           ),
         }}

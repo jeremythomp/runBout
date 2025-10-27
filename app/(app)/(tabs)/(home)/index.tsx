@@ -1,13 +1,14 @@
+import Header from "@/components/Header";
 import { useUserWelcome } from "@/hooks/useUserWelcome";
 import { getAuth, signOut } from "@react-native-firebase/auth";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Alert, Image, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const Page = () => {
   const [loading, setLoading] = useState(false);
-  const { initials, firstName, greeting } = useUserWelcome();
+  const { firstName, greeting } = useUserWelcome();
   const router = useRouter();
 
   const handleSignOut = async () => {
@@ -26,23 +27,7 @@ const Page = () => {
 
   return (
     <SafeAreaView className="mx-8 flex-1">
-      <View className="flex-row items-center justify-end gap-x-6">
-        {/* Notifications */}
-        <TouchableOpacity>
-          <Image
-            source={require("@/assets/images/icons/sports/Runbout_Icons__Notifications.png")}
-            style={{ width: 32, height: 32 }}
-            resizeMode="contain"
-          />
-        </TouchableOpacity>
-
-        {/* Profile Avatar */}
-        <TouchableOpacity onPress={() => router.push("/(app)/profile")}>
-          <View className="h-12 w-12 items-center justify-center rounded-full bg-[#00B0FF]">
-            <Text className="text-lg font-bold text-white">{initials}</Text>
-          </View>
-        </TouchableOpacity>
-      </View>
+      <Header />
 
       {/* Welcome Message */}
       <View className="mt-8">
@@ -65,20 +50,21 @@ const Page = () => {
           </Text>
         </TouchableOpacity>
         
-        <TouchableOpacity
+        {/* TODO: Uncomment when event-details screen is created */}
+        {/* <TouchableOpacity
           onPress={() => router.push("./event-details")}
           className="rounded-lg bg-green-500 px-6 py-3"
         >
           <Text className="text-center font-semibold text-white">
             View Event Details
           </Text>
-        </TouchableOpacity>
+        </TouchableOpacity> */}
       </View>
 
       <TouchableOpacity
         onPress={handleSignOut}
         disabled={loading}
-        className="mt-4 rounded-lg bg-red-500 px-6 py-3"
+        className="mb-10 mt-4 rounded-lg bg-red-500 px-6 py-3"
       >
         <Text className="text-center font-semibold text-white">
           {loading ? "Signing Out..." : "Sign Out"}

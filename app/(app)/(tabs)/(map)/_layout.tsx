@@ -6,7 +6,6 @@ export default function MapLayout() {
       headerShown: false
     }}>
       <Stack.Screen name="index" />
-      <Stack.Screen name="location-details" />
     </Stack>
   );
 } 

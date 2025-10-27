@@ -3,6 +3,7 @@
 import Button from "@/components/Button";
 import SocialCard from "@/components/SocialCard";
 import { LoginFormData, loginSchema } from "@/schemas/auth";
+import { getSocialIcon, getUiIcon } from "@/utils/icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getAuth, GoogleAuthProvider, signInWithCredential, signInWithEmailAndPassword } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
@@ -57,16 +58,12 @@ const Page = () => {
 
   const handleLogin = async (data: LoginFormData) => {
     try {
-      console.log("Attempting login with:", data.email);
-      
       const auth = getAuth();
       const userCredential = await signInWithEmailAndPassword(
         auth,
         data.email,
         data.password
       );
-      
-      console.log("Login successful:", userCredential.user.email);
       
       // Navigation will be handled by the auth state listener in _layout.tsx
       // No need to manually navigate here
@@ -152,13 +149,13 @@ const Page = () => {
             },
             onboardingCompleted: false,
             selectedSports: [],
+            friends: [],
             signUpMethod: 'google',
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
           });
         }
         
-        console.log('Google Sign-In successful:', user.email);
         // Navigation handled by auth state listener in _layout.tsx
         
       } catch (firestoreError) {
@@ -252,7 +249,7 @@ const Page = () => {
                     style={{ transform: [{ translateY: -12 }] }}
                   >
                     <Image
-                      source={require("@/assets/images/icons/eye.png")}
+                      source={getUiIcon('eye')}
                       className="h-6 w-6"
                       style={{
                         opacity: showPassword ? 1 : 0.5,
@@ -311,7 +308,7 @@ const Page = () => {
               activeOpacity={0.7}
             >
               <Image
-                source={require("@/assets/images/icons/Google_social.png")}
+                source={getSocialIcon('google')}
                 style={{
                   width: 32,
                   height: 32,
@@ -323,10 +320,10 @@ const Page = () => {
             <SocialCard
               icon={
                 <Image
-                  source={require("@/assets/images/icons/facebook_social.png")}
+                  source={getSocialIcon('facebook')}
                 />
               }
-              onPress={() => console.log("facebook login")}
+              onPress={() => {}}
             />
           </View>
           <View className="mt-32 flex-row items-center justify-center">

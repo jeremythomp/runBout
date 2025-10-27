@@ -6,7 +6,6 @@ export default function HomeLayout() {
       headerShown: false
     }}>
       <Stack.Screen name="index" />
-      <Stack.Screen name="event-details" />
     </Stack>
   );
 } 

@@ -1,12 +1,14 @@
 import { getAuth } from "@react-native-firebase/auth";
 import {
-    addDoc,
+    arrayRemove,
+    arrayUnion,
     collection,
-    deleteDoc,
     doc,
+    getDoc,
     getDocs,
     getFirestore,
     query,
+    updateDoc,
     where
 } from "@react-native-firebase/firestore";
 
@@ -15,7 +17,8 @@ export interface Friend {
   displayName: string;
   initials: string;
   email: string;
-  addedDate: string;
+  firstName?: string;
+  lastName?: string;
 }
 
 export class FriendsService {
@@ -27,28 +30,49 @@ export class FriendsService {
       const currentUser = auth.currentUser;
       
       if (!currentUser) {
-        console.log("No authenticated user found");
         return [];
       }
 
-      const friendsQuery = query(
-        collection(this.db, "friends"),
-        where("userId", "==", currentUser.uid)
-      );
+      // Get current user's document to access their friends array
+      const userDocRef = doc(this.db, "users", currentUser.uid);
+      const userDoc = await getDoc(userDocRef);
       
-      const querySnapshot = await getDocs(friendsQuery);
+      if (!userDoc.exists()) {
+        return [];
+      }
+
+      const userData = userDoc.data();
+      if (!userData) {
+        return [];
+      }
+      
+      const friendIds = userData.friends || [];
+      
+      if (friendIds.length === 0) {
+        return [];
+      }
+
+      // Fetch friend user documents
       const friends: Friend[] = [];
       
-      querySnapshot.forEach((doc) => {
-        const data = doc.data();
-        friends.push({
-          id: doc.id,
-          displayName: data.displayName,
-          initials: data.initials,
-          email: data.email,
-          addedDate: data.addedDate
-        });
-      });
+      for (const friendId of friendIds) {
+        const friendDocRef = doc(this.db, "users", friendId);
+        const friendDoc = await getDoc(friendDocRef);
+        
+        if (friendDoc.exists()) {
+          const friendData = friendDoc.data();
+          if (friendData) {
+            friends.push({
+              id: friendDoc.id,
+              displayName: `${friendData.firstName || ''} ${friendData.lastName || ''}`.trim() || friendData.email || 'Unknown',
+              initials: this.getInitials(`${friendData.firstName || ''} ${friendData.lastName || ''}`.trim() || friendData.email || 'UN'),
+              email: friendData.email || '',
+              firstName: friendData.firstName,
+              lastName: friendData.lastName
+            });
+          }
+        }
+      }
       
       return friends;
     } catch (error: any) {
@@ -56,7 +80,6 @@ export class FriendsService {
       
       // Handle permission denied errors gracefully
       if (error.code === 'firestore/permission-denied') {
-        console.log("Permission denied - returning empty friends list");
         return [];
       }
       
@@ -65,7 +88,7 @@ export class FriendsService {
     }
   }
 
-  async addFriend(friendData: Omit<Friend, 'id'>): Promise<void> {
+  async addFriend(friendUserId: string): Promise<void> {
     try {
       const auth = getAuth();
       const currentUser = auth.currentUser;
@@ -74,13 +97,24 @@ export class FriendsService {
         throw new Error("No authenticated user");
       }
 
-      await addDoc(collection(this.db, "friends"), {
-        userId: currentUser.uid,
-        displayName: friendData.displayName,
-        initials: friendData.initials,
-        email: friendData.email,
-        addedDate: friendData.addedDate
+      if (friendUserId === currentUser.uid) {
+        throw new Error("Cannot add yourself as a friend");
+      }
+
+      // Check if friend user exists
+      const friendDocRef = doc(this.db, "users", friendUserId);
+      const friendDoc = await getDoc(friendDocRef);
+      
+      if (!friendDoc.exists()) {
+        throw new Error("User not found");
+      }
+
+      // Add friend to current user's friends array
+      const userDocRef = doc(this.db, "users", currentUser.uid);
+      await updateDoc(userDocRef, {
+        friends: arrayUnion(friendUserId)
       });
+
     } catch (error: any) {
       console.error("Error adding friend:", error);
       
@@ -92,9 +126,21 @@ export class FriendsService {
     }
   }
 
-  async removeFriend(friendId: string): Promise<void> {
+  async removeFriend(friendUserId: string): Promise<void> {
     try {
-      await deleteDoc(doc(this.db, "friends", friendId));
+      const auth = getAuth();
+      const currentUser = auth.currentUser;
+      
+      if (!currentUser) {
+        throw new Error("No authenticated user");
+      }
+
+      // Remove friend from current user's friends array
+      const userDocRef = doc(this.db, "users", currentUser.uid);
+      await updateDoc(userDocRef, {
+        friends: arrayRemove(friendUserId)
+      });
+
     } catch (error: any) {
       console.error("Error removing friend:", error);
       
@@ -103,6 +149,145 @@ export class FriendsService {
       }
       
       throw error;
+    }
+  }
+
+  async searchUsersByEmail(email: string): Promise<Friend[]> {
+    try {
+      const auth = getAuth();
+      const currentUser = auth.currentUser;
+      
+      if (!currentUser) {
+        throw new Error("No authenticated user");
+      }
+
+      const usersQuery = query(
+        collection(this.db, "users"),
+        where("email", "==", email.toLowerCase())
+      );
+      
+      const querySnapshot = await getDocs(usersQuery);
+      const users: Friend[] = [];
+      
+      querySnapshot.forEach((doc) => {
+        // Don't include current user in search results
+        if (doc.id !== currentUser.uid) {
+          const data = doc.data();
+          users.push({
+            id: doc.id,
+            displayName: `${data.firstName || ''} ${data.lastName || ''}`.trim() || data.email || 'Unknown',
+            initials: this.getInitials(`${data.firstName || ''} ${data.lastName || ''}`.trim() || data.email || 'UN'),
+            email: data.email || '',
+            firstName: data.firstName,
+            lastName: data.lastName
+          });
+        }
+      });
+      
+      return users;
+    } catch (error: any) {
+      console.error("Error searching users:", error);
+      return [];
+    }
+  }
+
+  // This method is now deprecated in favor of using the global user store
+  // Keeping for backward compatibility but the global store should be used instead
+  async searchUsers(searchTerm: string): Promise<Friend[]> {
+    try {
+      const auth = getAuth();
+      const currentUser = auth.currentUser;
+      
+      if (!currentUser) {
+        throw new Error("No authenticated user");
+      }
+
+      if (!searchTerm.trim()) {
+        return [];
+      }
+
+      const searchTermLower = searchTerm.toLowerCase();
+      const users: Friend[] = [];
+      
+      // Get current user's friends first
+      const currentUserDocRef = doc(this.db, "users", currentUser.uid);
+      const currentUserDoc = await getDoc(currentUserDocRef);
+      
+      if (!currentUserDoc.exists()) {
+        return [];
+      }
+
+      const currentUserData = currentUserDoc.data();
+      if (!currentUserData) {
+        return [];
+      }
+
+      const friendIds = currentUserData.friends || [];
+      
+      // Search through current user's friends only
+      // Note: This is limited to existing friends due to security rules
+      // For a full search, you would need to update Firestore security rules
+      for (const friendId of friendIds) {
+        try {
+          const friendDocRef = doc(this.db, "users", friendId);
+          const friendDoc = await getDoc(friendDocRef);
+          
+          if (friendDoc.exists()) {
+            const friendData = friendDoc.data();
+            if (friendData) {
+              const firstName = friendData.firstName || '';
+              const lastName = friendData.lastName || '';
+              const email = friendData.email || '';
+              const fullName = `${firstName} ${lastName}`.trim();
+              
+              // Check if search term matches name or email
+              const matchesName = fullName.toLowerCase().includes(searchTermLower);
+              const matchesEmail = email.toLowerCase().includes(searchTermLower);
+              const matchesFirstName = firstName.toLowerCase().includes(searchTermLower);
+              const matchesLastName = lastName.toLowerCase().includes(searchTermLower);
+              
+              if (matchesName || matchesEmail || matchesFirstName || matchesLastName) {
+                users.push({
+                  id: friendDoc.id,
+                  displayName: fullName || email || 'Unknown',
+                  initials: this.getInitials(fullName || email || 'UN'),
+                  email: email,
+                  firstName: firstName,
+                  lastName: lastName
+                });
+              }
+            }
+          }
+        } catch (error) {
+          // Continue with other friends even if one fails
+        }
+      }
+      
+      // Sort results: exact matches first, then partial matches
+      return users.sort((a, b) => {
+        const aName = a.displayName.toLowerCase();
+        const bName = b.displayName.toLowerCase();
+        const aEmail = a.email.toLowerCase();
+        const bEmail = b.email.toLowerCase();
+        
+        // Check for exact matches
+        const aExactName = aName === searchTermLower;
+        const bExactName = bName === searchTermLower;
+        const aExactEmail = aEmail === searchTermLower;
+        const bExactEmail = bEmail === searchTermLower;
+        
+        if (aExactName && !bExactName) return -1;
+        if (!aExactName && bExactName) return 1;
+        if (aExactEmail && !bExactEmail) return -1;
+        if (!aExactEmail && bExactEmail) return 1;
+        
+        // Then sort alphabetically
+        return aName.localeCompare(bName);
+      }).slice(0, 10); // Limit to 10 results
+      
+    } catch (error: any) {
+      console.error("Error searching users:", error);
+      return [];
     }
   }
 

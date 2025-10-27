@@ -1,19 +1,20 @@
 import { completeOnboarding } from "@/services/UserService"; // Adjust import path as needed
+import { SPORTS_ICONS } from "@/utils/icons";
 import { getAuth } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-    Alert,
-    Dimensions,
-    FlatList,
-    Image,
-    ImageBackground,
-    SafeAreaView,
-    StatusBar,
-    Text,
-    TouchableOpacity,
-    View
+  Alert,
+  Dimensions,
+  FlatList,
+  Image,
+  ImageBackground,
+  SafeAreaView,
+  StatusBar,
+  Text,
+  TouchableOpacity,
+  View
 } from "react-native";
 
 const Page = () => {
@@ -70,19 +71,19 @@ const Page = () => {
     fetchUserData();
   }, []);
 
-  const SPORTS_OPTIONS = [
-    { id: "basketball", name: "Basketball", image: require("@/assets/images/icons/sports/Runbout_Icons__Basketball.png") },
-    { id: "cricket", name: "Cricket", image: require("@/assets/images/icons/sports/Runbout_Icons__Cricket.png") },
-    { id: "football", name: "Football", image: require("@/assets/images/icons/sports/Runbout_Icons__Football.png") },
-    { id: "hockey", name: "Hockey", image: require("@/assets/images/icons/sports/Runbout_Icons__hockey.png") },
-    { id: "hiking", name: "Hiking", image: require("@/assets/images/icons/sports/Runbout_Icons__hiking.png") },
-    { id: "circuit-training", name: "Circuit Training", image: require("@/assets/images/icons/sports/Runbout_Icons__Circuit.png") },
-    { id: "road-tennis", name: "Road Tennis", image: require("@/assets/images/icons/sports/Runbout_Icons__Road Tennis.png") },
-    { id: "pickleball", name: "Pickleball", image: require("@/assets/images/icons/sports/Runbout_Icons__Pickleball.png") },
-    { id: "running", name: "Running", image: require("@/assets/images/icons/sports/Runbout_Icons__Running.png") },
-    { id: "skating", name: "Skating", image: require("@/assets/images/icons/sports/Runbout_Icons__Skating.png") },
-    { id: "tennis", name: "Tennis", image: require("@/assets/images/icons/sports/Runbout_Icons__Tennis.png") },
-    { id: "volleyball", name: "Volleyball", image: require("@/assets/images/icons/sports/Runbout_Icons__Volleyball.png") },
+  const SPORTS_DATA = [
+    { id: "basketball", name: "Basketball", image: SPORTS_ICONS.basketball },
+    { id: "cricket", name: "Cricket", image: SPORTS_ICONS.cricket },
+    { id: "football", name: "Football", image: SPORTS_ICONS.football },
+    { id: "hockey", name: "Hockey", image: SPORTS_ICONS.hockey },
+    { id: "hiking", name: "Hiking", image: SPORTS_ICONS.hiking },
+    { id: "circuit-training", name: "Circuit Training", image: SPORTS_ICONS["circuit-training"] },
+    { id: "road-tennis", name: "Road Tennis", image: SPORTS_ICONS["road-tennis"] },
+    { id: "pickleball", name: "Pickleball", image: SPORTS_ICONS.pickleball },
+    { id: "running", name: "Running", image: SPORTS_ICONS.running },
+    { id: "skating", name: "Skating", image: SPORTS_ICONS.skating },
+    { id: "tennis", name: "Tennis", image: SPORTS_ICONS.tennis },
+    { id: "volleyball", name: "Volleyball", image: SPORTS_ICONS.volleyball },
   ];
 
   const toggleSport = (sportId: string) => {
@@ -105,7 +106,7 @@ const Page = () => {
       await completeOnboarding(selectedSports);
       
       // Navigate to home screen after successful onboarding
-      router.replace("/(app)/home");
+      router.replace("/(app)/(tabs)/(home)");
     } catch (error) {
       console.error("Error completing onboarding:", error);
       Alert.alert("Error", "Failed to complete onboarding. Please try again.");
@@ -114,7 +115,7 @@ const Page = () => {
     }
   };
 
-  const renderSportItem = ({ item }: { item: typeof SPORTS_OPTIONS[0] }) => {
+  const renderSportItem = ({ item }: { item: typeof SPORTS_DATA[0] }) => {
     const isSelected = selectedSports.includes(item.id);
     return (
       <TouchableOpacity
@@ -154,7 +155,7 @@ const Page = () => {
       <StatusBar barStyle={"light-content"} />
       <SafeAreaView className="flex-1 items-center p-4">
         <Image
-          source={require("@/assets/images/Runbout__White_Icon.png")}
+          source={require("@/assets/images/Runbout_Man_white-01.png")}
           resizeMode="contain"
           className="mt-8 h-20 w-24"
         />
@@ -169,7 +170,7 @@ const Page = () => {
         {/* Sports Grid */}
         <View className="w-[90%] flex-1">
           <FlatList
-            data={SPORTS_OPTIONS}
+            data={SPORTS_DATA}
             renderItem={renderSportItem}
             numColumns={2}
             keyExtractor={(item) => item.id}

@@ -1,4 +1,5 @@
 import "@/global.css";
+import { useInitializeSports } from "@/stores/sportsStore";
 import { FirebaseAuthTypes, getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import {
@@ -17,6 +18,7 @@ export default function RootLayout() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState<FirebaseAuthTypes.User | null>(null);
   const colorScheme = useColorScheme();
+  const initializeSports = useInitializeSports();
 
   // Load Inter fonts
   const [fontsLoaded] = useFonts({
@@ -27,7 +29,6 @@ export default function RootLayout() {
   });
 
   const onUserAuthStateChanged = useCallback((user: FirebaseAuthTypes.User | null) => {
-    console.log("onAuthStateChanged", user);
     setUser(user);
     if (initializing) setInitializing(false);
   }, [initializing]);
@@ -37,6 +38,11 @@ export default function RootLayout() {
     const subscriber = onAuthStateChanged(auth, onUserAuthStateChanged);
     return subscriber;
   }, [onUserAuthStateChanged]);
+
+  // Initialize sports store when app starts
+  useEffect(() => {
+    initializeSports();
+  }, [initializeSports]);
 
   useEffect(() => {
     if (initializing) return;

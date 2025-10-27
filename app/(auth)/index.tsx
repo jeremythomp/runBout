@@ -15,7 +15,7 @@ const Page = () => {
     router.push('/login'); 
   };
     const handleSignup = () => {
-    router.push('/signup'); 
+    router.push('/signupChoice'); 
   };
 
  
