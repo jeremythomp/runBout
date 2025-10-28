@@ -64,7 +64,20 @@ export default function RootLayout() {
         if (userData?.onboardingCompleted) {
           router.replace("/(app)/(tabs)/(home)");
         } else {
-          router.replace("/(onboarding)");
+          // Check if this is a facility account
+          if (userData?.isFacility || userData?.accountType === 'facility') {
+            // Check onboarding step
+            const step = userData?.onboardingStep || 1;
+            if (step === 1) {
+              router.replace("/(onboarding)/facility");
+            } else if (step === 2) {
+              router.replace("/(onboarding)/facility-step2");
+            } else {
+              router.replace("/(onboarding)/facility");
+            }
+          } else {
+            router.replace("/(onboarding)");
+          }
         }
       } else {
         router.replace("/(onboarding)");

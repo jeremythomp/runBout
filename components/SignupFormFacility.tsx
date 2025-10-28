@@ -1,8 +1,12 @@
 import { FacilitySignupFormData, facilitySignupSchema } from "@/schemas/auth";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, getAuth } from "@react-native-firebase/auth";
+import { doc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
+import { router } from "expo-router";
+import { FirebaseError } from "firebase/app";
 import React, { useState } from 'react';
 import { Controller, useForm } from "react-hook-form";
-import { Image, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 interface SignupFormFacilityProps {
   onSubmit?: (data: FacilitySignupFormData) => void;
@@ -36,11 +40,44 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
   const handleFormSubmit = async (data: FacilitySignupFormData) => {
     setLoading(true);
     try {
-      // Handle form submission logic here
-      if (onSubmit) {
-        onSubmit(data);
+      const auth = getAuth();
+      const db = getFirestore();
+      
+      // Check if user already exists
+      const signInMethods = await fetchSignInMethodsForEmail(auth, data.email);
+      if (signInMethods.length > 0) {
+        Alert.alert("Error", "An account with this email already exists. Please use a different email or try logging in.");
+        return;
       }
-    } catch (error) {
+
+      // Create user account
+      const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
+      const user = userCredential.user;
+
+      // Store facility data in Firestore
+      await setDoc(doc(db, 'users', user.uid), {
+        facilityName: data.facilityName,
+        facilityType: data.facilityType,
+        primaryContact: data.primaryContact,
+        address: data.address,
+        phone: data.phone,
+        email: data.email,
+        businessRegistrationNumber: data.businessRegistrationNumber,
+        accountType: 'facility',
+        onboardingCompleted: false,
+        isFacility: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      Alert.alert("Success", "Facility account created successfully!");
+      
+      // Navigate to facility onboarding
+      router.replace("/(onboarding)/facility");
+      
+    } catch (error: any) {
+      const err = error as FirebaseError;
+      Alert.alert("Registration Failed", err.message);
       console.error("Facility signup error:", error);
     } finally {
       setLoading(false);
