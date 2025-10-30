@@ -91,8 +91,7 @@ export default function ProfileScreen() {
   };
 
   const handleSettings = () => {
-    // TODO: Navigate to settings screen
-    console.log("Settings pressed");
+    router.push("/(app)/(tabs)/(settings)");
   };
 
   const handleEventPress = useCallback((event: Event) => {
@@ -274,7 +273,7 @@ export default function ProfileScreen() {
               </Text>
             </View>
             
-            {/* Month Dropdown Filter */}
+            {/* Month Dropdown Filter *r/}
             <View className="px-4 py-3">
               <TouchableOpacity
                 onPress={() => setIsMonthDropdownOpen(!isMonthDropdownOpen)}

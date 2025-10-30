@@ -6,7 +6,6 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   Alert,
-  Dimensions,
   FlatList,
   Image,
   ImageBackground,
@@ -21,7 +20,6 @@ const Page = () => {
   const [firstName, setFirstName] = useState<string>("");
   const [selectedSports, setSelectedSports] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const { width, height } = Dimensions.get("window");
   const router = useRouter();
 
   useEffect(() => {
@@ -122,7 +120,7 @@ const Page = () => {
         key={item.id}
         onPress={() => toggleSport(item.id)}
         className={`m-2 flex-1 items-center justify-center rounded-2xl p-4 ${
-          isSelected ? "bg-blue-500" : "bg-white"
+          isSelected ? "bg-[#00B0FF]" : "bg-white"
         }`}
         style={{ aspectRatio: 1 }}
       >
@@ -149,7 +147,7 @@ const Page = () => {
   return (
     <ImageBackground
       source={require("@/assets/images/dark-bg.jpg")}
-      style={{ width: width, height: height, flex: 1 }}
+      style={{ flex: 1 }}
       resizeMode="cover"
     >
       <StatusBar barStyle={"light-content"} />
@@ -160,12 +158,12 @@ const Page = () => {
           className="mt-8 h-20 w-24"
         />
         <Text className="mb-2 mt-8 text-center text-5xl font-bold text-white">
-          Welcome
-        </Text>
-        <Text className="mb-8 text-center text-5xl font-bold text-white">
+          Welcome{"\n"}
           {firstName}!
         </Text>
-        <Text className="mb-6 text-lg text-white">Tell us about your interests</Text>
+        <Text className="mb-6 text-center text-lg text-white">
+          Tell us about your interests
+        </Text>
 
         {/* Sports Grid */}
         <View className="w-[90%] flex-1">
@@ -186,7 +184,7 @@ const Page = () => {
           className={`w-[90%] rounded-2xl py-3 mb-16 ${
             loading || selectedSports.length === 0
               ? "bg-gray-400"
-              : "bg-blue-500"
+              : "bg-[#00B0FF]"
           }`}
         >
           <Text className="text-center text-lg font-semibold text-white">

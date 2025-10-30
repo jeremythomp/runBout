@@ -1,6 +1,7 @@
 import { CreateEventFormData } from "@/schemas/event";
 import { getAuth } from "@react-native-firebase/auth";
-import { addDoc, collection, doc, getDoc, getDocs, getFirestore, query, serverTimestamp, Timestamp, where } from "@react-native-firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, getFirestore, query, runTransaction, serverTimestamp, Timestamp, updateDoc, where } from "@react-native-firebase/firestore";
+import { createNotification } from "./NotificationsService";
 
 const db = getFirestore();
 
@@ -65,6 +66,7 @@ export interface Event {
   updatedAt: Date;
   currentParticipants?: number;
   participants?: string[];
+  likedBy?: string[]; // Array of user IDs who liked this event
 }
 
 /**
@@ -98,6 +100,7 @@ export const getPublicEvents = async (): Promise<Event[]> => {
         updatedAt: safeToDate(data.updatedAt),
         currentParticipants: data.participants?.length || 0,
         participants: data.participants || [],
+        likedBy: data.likedBy || [],
       });
     });
     
@@ -143,6 +146,7 @@ export const getUserEvents = async (): Promise<Event[]> => {
         updatedAt: safeToDate(data.updatedAt),
         currentParticipants: data.participants?.length || 0,
         participants: data.participants || [],
+        likedBy: data.likedBy || [],
       });
     });
     
@@ -188,6 +192,7 @@ export const getUserJoinedEvents = async (): Promise<Event[]> => {
         updatedAt: safeToDate(data.updatedAt),
         currentParticipants: data.participants?.length || 0,
         participants: data.participants || [],
+        likedBy: data.likedBy || [],
       });
     });
     
@@ -257,6 +262,7 @@ export const getCommunityEventsBySports = async (userSports: string[]): Promise<
           updatedAt: safeToDate(data.updatedAt),
           currentParticipants: data.participants?.length || 0,
           participants: data.participants || [],
+          likedBy: data.likedBy || [],
         });
       }
     });
@@ -300,9 +306,80 @@ export const getEventById = async (eventId: string): Promise<Event | null> => {
       updatedAt: safeToDate(data.updatedAt),
       currentParticipants: data.participants?.length || 0,
       participants: data.participants || [],
+      likedBy: data.likedBy || [],
     };
   } catch (error) {
     console.error("Error getting event by ID:", error);
+    throw error;
+  }
+};
+
+/**
+ * Like or unlike an event
+ * Uses Firestore transactions to atomically update both event and user documents
+ */
+export const toggleEventLike = async (eventId: string): Promise<boolean> => {
+  try {
+    const auth = getAuth();
+    const user = auth.currentUser;
+    
+    if (!user) {
+      throw new Error("No authenticated user found");
+    }
+
+    const eventRef = doc(db, "events", eventId);
+    const userRef = doc(db, "users", user.uid);
+
+    // Use a transaction to ensure both updates succeed or fail together
+    const isLiked = await runTransaction(db, async (transaction) => {
+      const eventDoc = await transaction.get(eventRef);
+      const userDoc = await transaction.get(userRef);
+
+      if (!eventDoc.exists()) {
+        throw new Error("Event not found");
+      }
+
+      if (!userDoc.exists()) {
+        throw new Error("User not found");
+      }
+
+      const eventData = eventDoc.data();
+      const likedBy = eventData?.likedBy || [];
+      const isCurrentlyLiked = likedBy.includes(user.uid);
+
+      if (isCurrentlyLiked) {
+        // Unlike: Remove user ID from event's likedBy array and event ID from user's likedEvents array
+        const userData = userDoc.data();
+        const likedEvents = userData?.likedEvents || [];
+        
+        transaction.update(eventRef, {
+          likedBy: arrayRemove(user.uid),
+          updatedAt: serverTimestamp(),
+        });
+        
+        transaction.update(userRef, {
+          likedEvents: arrayRemove(eventId),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        // Like: Add user ID to event's likedBy array and event ID to user's likedEvents array
+        transaction.update(eventRef, {
+          likedBy: arrayUnion(user.uid),
+          updatedAt: serverTimestamp(),
+        });
+        
+        transaction.update(userRef, {
+          likedEvents: arrayUnion(eventId),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return !isCurrentlyLiked; // Return new state
+    });
+
+    return isLiked;
+  } catch (error) {
+    console.error("Error toggling event like:", error);
     throw error;
   }
 };
@@ -335,13 +412,60 @@ export class EventService {
         maxParticipants: eventData.maxParticipants,
         visibility: eventData.visibility,
         participants: eventData.participants || [],
+        likedBy: [], // Initialize empty likes array
         createdByUserId: user.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
 
       const docRef = await addDoc(eventsRef, eventDoc);
-      return docRef.id;
+      const eventId = docRef.id;
+
+      // Get current user's name for the notification
+      const currentUserDocRef = doc(db, "users", user.uid);
+      const currentUserDoc = await getDoc(currentUserDocRef);
+      const currentUserData = currentUserDoc.exists() ? currentUserDoc.data() : null;
+      
+      const currentUserName = currentUserData
+        ? `${currentUserData.firstName || ''} ${currentUserData.lastName || ''}`.trim() || currentUserData.email || 'Someone'
+        : 'Someone';
+
+      // Format the event date and time
+      const eventDate = new Date(eventData.startsAt);
+      const dateStr = eventDate.toLocaleDateString('en-US', { 
+        weekday: 'short', 
+        month: 'short', 
+        day: 'numeric' 
+      });
+      const timeStr = eventDate.toLocaleTimeString('en-US', { 
+        hour: 'numeric', 
+        minute: '2-digit',
+        hour12: true 
+      });
+
+      // Create notifications for each invited participant
+      if (eventData.participants && eventData.participants.length > 0) {
+        const notificationPromises = eventData.participants.map(async (participantId) => {
+          try {
+            await createNotification(
+              participantId,
+              "event_invitation",
+              "Event Invitation",
+              `${currentUserName} invited you to "${eventData.name}" on ${dateStr} at ${timeStr}`,
+              eventId,
+              user.uid
+            );
+          } catch (notificationError) {
+            // Don't fail the event creation if notification fails
+            console.error(`Error creating notification for participant ${participantId}:`, notificationError);
+          }
+        });
+
+        // Wait for all notifications to be sent (but don't block if they fail)
+        await Promise.allSettled(notificationPromises);
+      }
+
+      return eventId;
     } catch (error) {
       console.error("Error creating event:", error);
       throw error;

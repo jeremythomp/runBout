@@ -59,7 +59,14 @@ export const facilitySignupSchema = z.object({
   facilityName: z.string().min(1, "Facility name is required").max(100, "Facility name must be less than 100 characters"),
   facilityType: z.string().min(1, "Facility type is required").max(50, "Facility type must be less than 50 characters"),
   primaryContact: z.string().min(1, "Primary contact is required").max(100, "Primary contact must be less than 100 characters"),
-  address: z.string().min(1, "Address is required").max(200, "Address must be less than 200 characters"),
+  // Update address to be an object with location data
+  address: z.object({
+    address: z.string().min(1, "Address is required"),
+    latitude: z.number(),
+    longitude: z.number(),
+  }).refine((data) => data.address.length > 0, {
+    message: "Address is required",
+  }),
   phone: z.string()
     .min(1, "Phone number is required")
     .regex(/^[\+]?[1-9][\d]{0,15}$/, "Please enter a valid phone number"),
@@ -76,6 +83,46 @@ export const facilitySignupSchema = z.object({
   path: ["confirmPassword"],
 });
 
+// Schedule types
+export const dayScheduleSchema = z.object({
+  isOpen: z.boolean(),
+  openTime: z.string(),
+  closeTime: z.string(),
+});
+
+export const facilityOnboardingStep1Schema = z.object({
+  description: z.string().max(500, "Description must be less than 500 characters").optional(),
+  openingHours: z.record(z.string(), dayScheduleSchema),
+});
+
+// Facility onboarding step 2 types
+export const facilityFeatureSchema = z.object({
+  name: z.string().min(1, "Feature name is required"),
+  quantity: z.number().min(0, "Quantity must be 0 or greater").default(1),
+});
+
+export const amenitySchema = z.object({
+  name: z.string().min(1, "Amenity name is required"),
+  added: z.boolean().default(false),
+});
+
+export const equipmentSchema = z.object({
+  name: z.string().min(1, "Equipment name is required"),
+  quantity: z.number().min(0, "Quantity must be 0 or greater").default(1),
+});
+
+export const facilityOnboardingStep2Schema = z.object({
+  facilityFeatures: z.array(facilityFeatureSchema),
+  amenities: z.array(amenitySchema),
+  equipment: z.array(equipmentSchema),
+});
+
 export type SignupFormData = z.infer<typeof signupSchema>;
 export type LoginFormData = z.infer<typeof loginSchema>;
 export type FacilitySignupFormData = z.infer<typeof facilitySignupSchema>;
+export type FacilityOnboardingStep1FormData = z.infer<typeof facilityOnboardingStep1Schema>;
+export type DaySchedule = z.infer<typeof dayScheduleSchema>;
+export type FacilityOnboardingStep2FormData = z.infer<typeof facilityOnboardingStep2Schema>;
+export type FacilityFeature = z.infer<typeof facilityFeatureSchema>;
+export type Amenity = z.infer<typeof amenitySchema>;
+export type Equipment = z.infer<typeof equipmentSchema>;

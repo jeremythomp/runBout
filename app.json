@@ -7,7 +7,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": "runbout",
     "splash": {
-      "image": "./assets/bg.jpg",
+      "image": "./assets/images/bg.jpg",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
@@ -43,9 +43,8 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
-          "resizeMode": "contain",
+          "image": "./assets/images/bg.jpg",
+          "resizeMode": "cover",
           "backgroundColor": "#ffffff"
         }
       ],

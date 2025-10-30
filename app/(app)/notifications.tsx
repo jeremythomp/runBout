@@ -1,20 +1,153 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, Text, TouchableOpacity, View, ActivityIndicator, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useState, useCallback, useEffect } from "react";
+import Button from "../../components/Button";
+import { getUserNotifications, clearAllNotifications, type Notification } from "../../services/NotificationsService";
+import { useNotificationStore } from "../../stores/notificationStore";
+
+/**
+ * Helper function to format time ago
+ */
+const formatTimeAgo = (date: Date): string => {
+  const now = new Date();
+  const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+  
+  if (diffInSeconds < 60) {
+    return "just now";
+  }
+  
+  const diffInMinutes = Math.floor(diffInSeconds / 60);
+  if (diffInMinutes < 60) {
+    return `${diffInMinutes} ${diffInMinutes === 1 ? "minute" : "minutes"} ago`;
+  }
+  
+  const diffInHours = Math.floor(diffInMinutes / 60);
+  if (diffInHours < 24) {
+    return `${diffInHours} ${diffInHours === 1 ? "hour" : "hours"} ago`;
+  }
+  
+  const diffInDays = Math.floor(diffInHours / 24);
+  if (diffInDays < 7) {
+    return `${diffInDays} ${diffInDays === 1 ? "day" : "days"} ago`;
+  }
+  
+  const diffInWeeks = Math.floor(diffInDays / 7);
+  if (diffInWeeks < 4) {
+    return `${diffInWeeks} ${diffInWeeks === 1 ? "week" : "weeks"} ago`;
+  }
+  
+  const diffInMonths = Math.floor(diffInDays / 30);
+  return `${diffInMonths} ${diffInMonths === 1 ? "month" : "months"} ago`;
+};
+
+/**
+ * Get icon and color for notification type
+ */
+const getNotificationIcon = (type: Notification["type"]) => {
+  switch (type) {
+    case "event_invitation":
+      return { name: "mail-outline" as const, color: "#00B0FF", bgColor: "#00B0FF" };
+    case "event_reminder":
+      return { name: "time-outline" as const, color: "#FFC107", bgColor: "#FFC107" };
+    case "friend_request":
+      return { name: "person-add-outline" as const, color: "#3ADE53", bgColor: "#3ADE53" };
+    case "event_update":
+      return { name: "information-circle-outline" as const, color: "#00B0FF", bgColor: "#00B0FF" };
+    case "event_cancelled":
+      return { name: "alert-circle-outline" as const, color: "#EF4444", bgColor: "#EF4444" };
+    default:
+      return { name: "notifications-outline" as const, color: "#969696", bgColor: "#969696" };
+  }
+};
 
 export default function NotificationsModal() {
+  const [settings, setSettings] = useState({
+    invitations: true,
+    reminders: true,
+    friendRequests: true,
+    eventUpdates: false,
+  });
+
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [clearing, setClearing] = useState(false);
+  
+  const { fetchUnreadCount, resetCount } = useNotificationStore();
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      setLoading(true);
+      const fetchedNotifications = await getUserNotifications();
+      setNotifications(fetchedNotifications);
+      // Update unread count after loading notifications
+      await fetchUnreadCount();
+    } catch (error) {
+      console.error("Error loading notifications:", error);
+      Alert.alert("Error", "Failed to load notifications. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchUnreadCount]);
+
+  useEffect(() => {
+    loadNotifications();
+  }, [loadNotifications]);
+
+  const toggleSetting = useCallback((key: keyof typeof settings) => {
+    setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+
+  const handleClearAll = useCallback(async () => {
+    if (notifications.length === 0) {
+      return;
+    }
+
+    Alert.alert(
+      "Clear All Notifications",
+      "Are you sure you want to clear all notifications? This action cannot be undone.",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Clear All",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setClearing(true);
+              await clearAllNotifications();
+              setNotifications([]);
+              // Reset the badge count
+              resetCount();
+            } catch (error) {
+              console.error("Error clearing notifications:", error);
+              Alert.alert("Error", "Failed to clear notifications. Please try again.");
+            } finally {
+              setClearing(false);
+            }
+          },
+        },
+      ]
+    );
+  }, [notifications.length, resetCount]);
+
   const handleClose = () => {
     router.back();
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-white">
+    <SafeAreaView className="flex-1 bg-[#EBEFF2]">
       {/* Modal Header */}
-      <View className="flex-row items-center justify-between px-4 py-2 border-b border-gray-200">
-        <Text className="text-xl font-bold">Notifications</Text>
-        <TouchableOpacity onPress={handleClose}>
-          <Ionicons name="close" size={24} color="black" />
+      <View className="flex-row items-center justify-between px-4 py-3 bg-white border-b border-gray-100">
+        <Text className="text-2xl font-semibold text-gray-900">Notifications</Text>
+        <TouchableOpacity
+          onPress={handleClose}
+          className="h-9 w-9 items-center justify-center rounded-full active:bg-gray-100"
+        >
+          <Ionicons name="close" size={22} color="#111827" />
         </TouchableOpacity>
       </View>
 
@@ -22,83 +155,108 @@ export default function NotificationsModal() {
       <ScrollView className="flex-1 p-4">
         {/* Notification Settings */}
         <View className="mb-6">
-          <Text className="text-lg font-semibold mb-3">Notification Settings</Text>
-          
-          <View className="space-y-4">
-            <View className="flex-row items-center justify-between py-3 border-b border-gray-100">
-              <Text className="text-gray-800">Event Invitations</Text>
-              <View className="w-12 h-6 bg-[#00B0FF] rounded-full justify-center">
-                <View className="w-5 h-5 bg-white rounded-full ml-6 shadow-sm" />
-              </View>
-            </View>
-            
-            <View className="flex-row items-center justify-between py-3 border-b border-gray-100">
-              <Text className="text-gray-800">Event Reminders</Text>
-              <View className="w-12 h-6 bg-[#00B0FF] rounded-full justify-center">
-                <View className="w-5 h-5 bg-white rounded-full ml-6 shadow-sm" />
-              </View>
-            </View>
-            
-            <View className="flex-row items-center justify-between py-3 border-b border-gray-100">
-              <Text className="text-gray-800">Friend Requests</Text>
-              <View className="w-12 h-6 bg-[#00B0FF] rounded-full justify-center">
-                <View className="w-5 h-5 bg-white rounded-full ml-6 shadow-sm" />
-              </View>
-            </View>
-            
-            <View className="flex-row items-center justify-between py-3 border-b border-gray-100">
-              <Text className="text-gray-800">Event Updates</Text>
-              <View className="w-12 h-6 bg-gray-300 rounded-full justify-center">
-                <View className="w-5 h-5 bg-white rounded-full ml-1 shadow-sm" />
-              </View>
-            </View>
+          <View className="mb-3 flex-row items-center justify-between">
+            <Text className="text-lg font-semibold text-gray-900">Notification Settings</Text>
+          </View>
+          <View className="space-y-3 bg-white rounded-xl p-2 shadow-[0px_4px_4px_rgba(0,0,0,0.05)]">
+            {([
+              { key: "invitations", label: "Event Invitations" },
+              { key: "reminders", label: "Event Reminders" },
+              { key: "friendRequests", label: "Friend Requests" },
+              { key: "eventUpdates", label: "Event Updates" },
+            ] as const).map((item, idx) => {
+              const isOn = settings[item.key];
+              return (
+                <TouchableOpacity
+                  key={item.key}
+                  onPress={() => toggleSetting(item.key)}
+                  activeOpacity={0.8}
+                  className={`flex-row items-center justify-between px-3 py-4 ${
+                    idx < 3 ? "border-b border-gray-100" : ""
+                  }`}
+                >
+                  <Text className="text-gray-800 text-base">{item.label}</Text>
+                  <View
+                    className={`w-12 h-7 rounded-full justify-center ${
+                      isOn ? "bg-[#00B0FF]" : "bg-gray-300"
+                    }`}
+                  >
+                    <View
+                      className={`w-6 h-6 bg-white rounded-full shadow-sm ${
+                        isOn ? "ml-6" : "ml-1"
+                      }`}
+                    />
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
 
         {/* Recent Notifications */}
         <View className="mb-6">
-          <Text className="text-lg font-semibold mb-3">Recent Notifications</Text>
+          <Text className="text-lg font-semibold text-gray-900 mb-3">
+            Recent Notifications {notifications.length > 0 && `(${notifications.length})`}
+          </Text>
           
-          <View className="space-y-3">
-            <View className="p-3 bg-gray-50 rounded-lg">
-              <Text className="font-medium text-gray-800 mb-1">
-                Basketball game tonight
-              </Text>
-              <Text className="text-sm text-gray-600">
-                Don&apos;t forget about the basketball game at 7 PM
-              </Text>
-              <Text className="text-xs text-gray-400 mt-1">2 hours ago</Text>
+          {loading ? (
+            <View className="py-8 items-center justify-center bg-white rounded-xl shadow-[0px_4px_4px_rgba(0,0,0,0.05)]">
+              <ActivityIndicator size="large" color="#00B0FF" />
+              <Text className="text-gray-600 mt-3">Loading notifications...</Text>
             </View>
-            
-            <View className="p-3 bg-gray-50 rounded-lg">
-              <Text className="font-medium text-gray-800 mb-1">
-                New friend request
+          ) : notifications.length === 0 ? (
+            <View className="py-8 items-center justify-center bg-white rounded-xl shadow-[0px_4px_4px_rgba(0,0,0,0.05)]">
+              <Ionicons name="notifications-off-outline" size={48} color="#ACB2C0" />
+              <Text className="text-gray-600 mt-3 text-center">No notifications yet</Text>
+              <Text className="text-gray-400 text-sm mt-1 text-center">
+                You&apos;ll see notifications about events and friend requests here
               </Text>
-              <Text className="text-sm text-gray-600">
-                Sarah Garcia wants to be your friend
-              </Text>
-              <Text className="text-xs text-gray-400 mt-1">1 day ago</Text>
             </View>
-            
-            <View className="p-3 bg-gray-50 rounded-lg">
-              <Text className="font-medium text-gray-800 mb-1">
-                Event canceled
-              </Text>
-              <Text className="text-sm text-gray-600">
-                Soccer practice has been canceled due to rain
-              </Text>
-              <Text className="text-xs text-gray-400 mt-1">2 days ago</Text>
+          ) : (
+            <View className="space-y-3">
+              {notifications.map((notification) => {
+                const icon = getNotificationIcon(notification.type);
+                return (
+                  <View
+                    key={notification.id}
+                    className={`flex-row items-start gap-3 p-4 bg-white rounded-xl shadow-[0px_4px_4px_rgba(0,0,0,0.05)] ${
+                      !notification.read ? "border-l-4 border-l-[#00B0FF]" : ""
+                    }`}
+                  >
+                    <View
+                      className="h-9 w-9 rounded-xl items-center justify-center"
+                      style={{ backgroundColor: `${icon.color}10` }}
+                    >
+                      <Ionicons name={icon.name} size={20} color={icon.color} />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="font-semibold text-gray-900 mb-0.5">
+                        {notification.title}
+                      </Text>
+                      <Text className="text-sm text-gray-600">{notification.message}</Text>
+                      <Text className="text-xs text-gray-400 mt-1">
+                        {formatTimeAgo(notification.createdAt)}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
             </View>
-          </View>
+          )}
         </View>
 
         {/* Clear All Button */}
-        <TouchableOpacity className="mt-4 py-3 px-6 bg-red-500 rounded-lg">
-          <Text className="text-white text-center font-semibold">
-            Clear All Notifications
-          </Text>
-        </TouchableOpacity>
+        <Button
+          title={clearing ? "Clearing..." : "Clear All Notifications"}
+          onPress={handleClearAll}
+          color="danger"
+          variant="solid"
+          size="md"
+          fullWidth
+          disabled={loading || clearing || notifications.length === 0}
+          loading={clearing}
+        />
       </ScrollView>
     </SafeAreaView>
   );
-} 
+}

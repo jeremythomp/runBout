@@ -1,13 +1,18 @@
+import { facilityOnboardingStep1Schema } from "@/schemas/auth";
 import { AntDesign } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { getAuth } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore, updateDoc } from "@react-native-firebase/firestore";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import {
   Alert,
-  Dimensions,
   Image,
   ImageBackground,
+  Modal,
+  Platform,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -17,28 +22,39 @@ import {
   View,
 } from "react-native";
 
-type DaySchedule = {
-  isOpen: boolean;
-  openTime: string;
-  closeTime: string;
-};
-
 const FacilityOnboarding = () => {
   const [facilityName, setFacilityName] = useState("");
-  const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
-  const { width, height } = Dimensions.get("window");
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  const [currentPickerDay, setCurrentPickerDay] = useState<string>("");
+  const [currentPickerType, setCurrentPickerType] = useState<"open" | "close">("open");
+  const [tempTime, setTempTime] = useState<Date>(new Date());
 
-  const [schedule, setSchedule] = useState<Record<string, DaySchedule>>({
-    Sunday: { isOpen: false, openTime: "07:00 AM", closeTime: "10:00 PM" },
-    Monday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-    Tuesday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-    Wednesday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-    Thursday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-    Friday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-    Saturday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-    "Bank Holidays": { isOpen: false, openTime: "07:00 AM", closeTime: "10:00 PM" },
+  const {
+    control,
+    handleSubmit,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(facilityOnboardingStep1Schema),
+    defaultValues: {
+      description: "",
+      openingHours: {
+        Sunday: { isOpen: false, openTime: "07:00 AM", closeTime: "10:00 PM" },
+        Monday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
+        Tuesday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
+        Wednesday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
+        Thursday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
+        Friday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
+        Saturday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
+        "Bank Holidays": { isOpen: false, openTime: "07:00 AM", closeTime: "10:00 PM" },
+      },
+    },
+    mode: "onChange",
   });
+
+  const schedule = watch("openingHours");
 
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -55,7 +71,12 @@ const FacilityOnboarding = () => {
           if (userDoc.exists()) {
             const userData = userDoc.data();
             setFacilityName(userData?.facilityName || "");
-            setDescription(userData?.description || "");
+            if (userData?.description) {
+              setValue("description", userData.description);
+            }
+            if (userData?.openingHours) {
+              setValue("openingHours", userData.openingHours);
+            }
           }
         }
       } catch (error) {
@@ -64,24 +85,71 @@ const FacilityOnboarding = () => {
     };
 
     fetchFacilityData();
-  }, []);
+  }, [setValue]);
 
   const toggleDay = (day: string) => {
-    setSchedule(prev => ({
-      ...prev,
-      [day]: {
-        ...prev[day],
-        isOpen: !prev[day].isOpen,
-      },
-    }));
+    const currentSchedule = watch("openingHours");
+    setValue(`openingHours.${day}.isOpen`, !currentSchedule[day].isOpen);
   };
 
-  const handleContinue = async () => {
-    if (!description.trim()) {
-      Alert.alert("Required", "Please enter a facility description");
-      return;
-    }
+  // Convert time string (e.g., "07:00 AM") to Date object
+  const parseTime = (timeStr: string): Date => {
+    const [time, period] = timeStr.split(" ");
+    const [hours, minutes] = time.split(":");
+    let hour24 = parseInt(hours);
+    if (period === "PM" && hour24 !== 12) hour24 += 12;
+    if (period === "AM" && hour24 === 12) hour24 = 0;
+    
+    const date = new Date();
+    date.setHours(hour24, parseInt(minutes), 0);
+    return date;
+  };
 
+  // Convert Date to time string (e.g., "07:00 AM")
+  const formatTime = (date: Date): string => {
+    let hours = date.getHours();
+    const minutes = date.getMinutes();
+    const period = hours >= 12 ? "PM" : "AM";
+    hours = hours % 12 || 12;
+    return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")} ${period}`;
+  };
+
+  // Open time picker
+  const openTimePicker = (day: string, type: "open" | "close") => {
+    const timeStr = schedule[day][type === "open" ? "openTime" : "closeTime"];
+    setTempTime(parseTime(timeStr));
+    setCurrentPickerDay(day);
+    setCurrentPickerType(type);
+    setShowTimePicker(true);
+  };
+
+  // Handle time change
+  const handleTimeChange = (event: any, selectedTime?: Date) => {
+    if (Platform.OS === "android") {
+      setShowTimePicker(false);
+    }
+    
+    if (selectedTime) {
+      if (Platform.OS === "android") {
+        updateTime(selectedTime);
+      } else {
+        setTempTime(selectedTime);
+      }
+    }
+  };
+
+  const updateTime = (time: Date) => {
+    const timeStr = formatTime(time);
+    const timeField = currentPickerType === "open" ? "openTime" : "closeTime";
+    setValue(`openingHours.${currentPickerDay}.${timeField}`, timeStr);
+  };
+
+  const handleConfirmTime = () => {
+    updateTime(tempTime);
+    setShowTimePicker(false);
+  };
+
+  const onSubmit = async (data: any) => {
     setLoading(true);
     try {
       const auth = getAuth();
@@ -90,8 +158,8 @@ const FacilityOnboarding = () => {
       if (user) {
         const db = getFirestore();
         await updateDoc(doc(db, "users", user.uid), {
-          description,
-          openingHours: schedule,
+          description: data.description || "",
+          openingHours: data.openingHours,
           onboardingStep: 1, // First step completed
         });
 
@@ -133,13 +201,23 @@ const FacilityOnboarding = () => {
           {/* Time Display or Closed */}
           {dayData.isOpen ? (
             <View className="flex-row items-center">
-              <View className="items-center justify-center rounded-full border border-[#00B0FF] bg-[#22272D] px-3.5 py-1">
-                <Text className="text-[10px] text-white">{dayData.openTime}</Text>
-              </View>
+              <TouchableOpacity
+                onPress={() => openTimePicker(day, "open")}
+                hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
+              >
+                <View className="items-center justify-center rounded-full border border-[#00B0FF] bg-[#22272D] px-3.5 py-1">
+                  <Text className="text-[10px] text-white">{dayData.openTime}</Text>
+                </View>
+              </TouchableOpacity>
               <Text className="mx-1 text-[10px] text-white">-</Text>
-              <View className="items-center justify-center rounded-full border border-[#00B0FF] bg-[#22272D] px-3.5 py-1">
-                <Text className="text-[10px] text-white">{dayData.closeTime}</Text>
-              </View>
+              <TouchableOpacity
+                onPress={() => openTimePicker(day, "close")}
+                hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
+              >
+                <View className="items-center justify-center rounded-full border border-[#00B0FF] bg-[#22272D] px-3.5 py-1">
+                  <Text className="text-[10px] text-white">{dayData.closeTime}</Text>
+                </View>
+              </TouchableOpacity>
             </View>
           ) : (
             <Text className="text-[10px] text-white">Closed</Text>
@@ -153,7 +231,7 @@ const FacilityOnboarding = () => {
   return (
     <ImageBackground
       source={require("@/assets/images/dark-bg.jpg")}
-      style={{ width: width, height: height, flex: 1 }}
+      style={{ flex: 1 }}
       resizeMode="cover"
     >
       <StatusBar barStyle="light-content" />
@@ -197,18 +275,31 @@ const FacilityOnboarding = () => {
 
           {/* Description Input */}
           <View className="mb-6 px-6">
-            <View className="rounded-lg bg-[#22272D] p-4">
-              <Text className="mb-2 text-sm text-[#ACB2C0]">Description</Text>
-              <TextInput
-                className="min-h-[120px] text-white"
-                placeholder=""
-                placeholderTextColor="#ACB2C0"
-                value={description}
-                onChangeText={setDescription}
-                multiline
-                textAlignVertical="top"
-              />
-            </View>
+            <Controller
+              control={control}
+              name="description"
+              render={({ field: { onChange, value } }) => (
+                <View>
+                  <View className="rounded-lg bg-[#22272D] p-4">
+                    <Text className="mb-2 text-sm text-[#ACB2C0]">Description</Text>
+                    <TextInput
+                      className="min-h-[120px] text-white"
+                      placeholder=""
+                      placeholderTextColor="#ACB2C0"
+                      value={value || ""}
+                      onChangeText={onChange}
+                      multiline
+                      textAlignVertical="top"
+                    />
+                  </View>
+                  {errors.description && (
+                    <Text className="mt-1 text-xs text-red-500">
+                      {errors.description.message}
+                    </Text>
+                  )}
+                </View>
+              )}
+            />
           </View>
 
           {/* Opening Hours Section */}
@@ -232,7 +323,7 @@ const FacilityOnboarding = () => {
           {/* Continue Button */}
           <View className="px-10">
             <TouchableOpacity
-              onPress={handleContinue}
+              onPress={handleSubmit(onSubmit)}
               disabled={loading}
               className="items-center justify-center rounded-lg bg-[#00B0FF] py-2.5"
             >
@@ -243,6 +334,50 @@ const FacilityOnboarding = () => {
           </View>
         </ScrollView>
       </SafeAreaView>
+
+      {/* Time Picker Modal - iOS */}
+      {Platform.OS === "ios" && showTimePicker && (
+        <Modal
+          visible={showTimePicker}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowTimePicker(false)}
+        >
+          <View className="flex-1 justify-end bg-black/50">
+            <View className="rounded-t-[20px] bg-[#22272D] pb-8">
+              <View className="flex-row items-center justify-between border-b border-black/25 px-5 py-4">
+                <TouchableOpacity onPress={() => setShowTimePicker(false)}>
+                  <Text className="text-base font-semibold text-white">Cancel</Text>
+                </TouchableOpacity>
+                <Text className="text-base font-semibold text-white">
+                  {currentPickerType === "open" ? "Open Time" : "Close Time"}
+                </Text>
+                <TouchableOpacity onPress={handleConfirmTime}>
+                  <Text className="text-base font-semibold text-[#00B0FF]">Confirm</Text>
+                </TouchableOpacity>
+              </View>
+              <DateTimePicker
+                value={tempTime}
+                mode="time"
+                display="spinner"
+                onChange={handleTimeChange}
+                style={{ backgroundColor: "#22272D" }}
+                textColor="white"
+              />
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      {/* Time Picker - Android */}
+      {Platform.OS === "android" && showTimePicker && (
+        <DateTimePicker
+          value={tempTime}
+          mode="time"
+          display="default"
+          onChange={handleTimeChange}
+        />
+      )}
     </ImageBackground>
   );
 };

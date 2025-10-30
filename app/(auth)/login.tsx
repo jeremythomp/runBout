@@ -101,7 +101,7 @@ const Page = () => {
   };
 
   const handleSignUpBtn = () => {
-    router.push('/signup');
+    router.push('/signupChoice');
   };
 
   const handleGoogleSignIn = async () => {

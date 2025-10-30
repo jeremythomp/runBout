@@ -5,7 +5,10 @@
   "scripts": {
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
+    "seed-firestore": "node ./scripts/seedFirestore.js",
     "android": "expo run:android",
+    "android:emulator": "./scripts/start-android-emulator.sh",
+    "android:auto": "./scripts/start-android-emulator.sh && npm run android",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint"

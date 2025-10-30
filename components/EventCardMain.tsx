@@ -1,5 +1,6 @@
-import { Event } from "@/services/EventService";
+import { Event, toggleEventLike } from "@/services/EventService";
 import { SPORTS_ICONS, SportId } from "@/utils/icons";
+import { getAuth } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import React, { useEffect, useState } from "react";
 import { Image, Text, TouchableOpacity, View } from "react-native";
@@ -29,6 +30,17 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
 }) => {
   const [participants, setParticipants] = useState<ParticipantUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isLiked, setIsLiked] = useState(false);
+  const [isTogglingLike, setIsTogglingLike] = useState(false);
+
+  // Check if event is liked by current user
+  useEffect(() => {
+    const auth = getAuth();
+    const user = auth.currentUser;
+    if (user && event.likedBy) {
+      setIsLiked(event.likedBy.includes(user.uid));
+    }
+  }, [event.likedBy]);
 
   // Fetch participant user data
   useEffect(() => {
@@ -144,45 +156,52 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
     return (
       <TouchableOpacity onPress={onPress} activeOpacity={0.8}>
         <View
-          className="mr-4 h-[100] w-[250] rounded-xl p-3"
-          style={{ alignSelf: "flex-start", backgroundColor }}
+          className="rounded-[10px] p-2.5"
+          style={{ 
+            backgroundColor,
+            width: 220,
+            height: 102,
+          }}
         >
-        <View className="flex-row items-center justify-between">
-          <Image
-            source={getSportIcon(event.type)}
-            className="h-6 w-6"
-            resizeMode="contain"
-            style={{ tintColor: "#000000" }}
-          />
-          <View className="flex items-center">
-            <Text className="-mb-1 text-xs font-bold">{month}</Text>
-            <Text className="text-lg font-bold">{day}</Text>
+          {/* Top row: Sport icon (left) and Date (right) */}
+          <View className="flex-row items-center justify-between mb-1">
+            <Image
+              source={getSportIcon(event.type)}
+              className="h-5 w-5"
+              resizeMode="contain"
+              style={{ tintColor: "#000000" }}
+            />
+            <View className="flex items-center">
+              <Text className="text-[8px] font-bold leading-tight tracking-widest text-black">{month}</Text>
+              <Text className="text-[15px] font-bold leading-tight text-black">{day}</Text>
+            </View>
           </View>
-        </View>
-        <View className="mt-2 flex-row items-center justify-between">
-          <Text
-            className="mr-2 flex-1 text-base font-bold"
-            numberOfLines={2}
-            ellipsizeMode="tail"
-          >
-            {event.name}
-          </Text>
-          <View>
-            {loading ? (
-              <Text className="text-xs text-gray-500">...</Text>
-            ) : !event.participants || participants.length === 0 ? (
-              <View className="h-8 w-8 items-center justify-center rounded-full border border-black">
-                <Text className="text-xs font-bold text-gray-600">0</Text>
-              </View>
-            ) : (
-              <View className="h-8 w-8 items-center justify-center rounded-full border border-black">
-                <Text className="text-xs font-bold text-gray-800">
-                  +{event.participants.length}
-                </Text>
-              </View>
-            )}
+
+          {/* Bottom section: Title (left) and Participant count (right, bottom-aligned) */}
+          <View className="flex-1 flex-row items-end justify-between">
+            <Text
+              className="flex-1 text-sm font-bold leading-tight text-black mr-2"
+              numberOfLines={2}
+              ellipsizeMode="tail"
+            >
+              {event.name}
+            </Text>
+            <View className="items-center justify-center">
+              {loading ? (
+                <Text className="text-[10px] text-black">...</Text>
+              ) : !event.participants || participants.length === 0 ? (
+                <View className="h-[30px] w-[30px] items-center justify-center rounded-full border border-black bg-transparent">
+                  <Text className="text-[10px] font-bold text-black">0</Text>
+                </View>
+              ) : (
+                <View className="h-[30px] w-[30px] items-center justify-center rounded-full border border-black bg-transparent">
+                  <Text className="text-[10px] font-bold text-black">
+                    +{event.participants.length}
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
-        </View>
         </View>
       </TouchableOpacity>
     );
@@ -192,84 +211,143 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
     const defaultBorderColor = "#00B0FF";
     const defaultIconColor = "#00B0FF";
     
+    const handleLikePress = async () => {
+      if (isTogglingLike) return; // Prevent double taps
+      
+      setIsTogglingLike(true);
+      try {
+        const newLikedState = await toggleEventLike(event.id);
+        setIsLiked(newLikedState);
+      } catch (error) {
+        console.error("Error toggling like:", error);
+        // Revert optimistic update on error
+        setIsLiked(!isLiked);
+      } finally {
+        setIsTogglingLike(false);
+      }
+    };
+
+    const handlePollPress = () => {
+      // TODO: Implement poll functionality
+      console.log("Poll pressed for event:", event.id);
+    };
+    
     return (
-      <TouchableOpacity onPress={onPress} activeOpacity={0.8}>
-        <View 
-          className="mr-4 h-[120] w-full rounded-xl border-2 bg-white p-3"
-          style={{ borderColor: borderColor || defaultBorderColor }}
-        >
-        {/* Top Section - Sport Icon and Date */}
-        <View className="flex-row items-center justify-between">
-          <Image
-            source={getSportIcon(event.type)}
-            className="h-8 w-8"
-            resizeMode="contain"
-            style={{ tintColor: iconColor || defaultIconColor }}
-          />
-          <View className="flex items-center">
-            <Text className="-mb-1 text-xs font-bold text-black">{month}</Text>
-            <Text className="text-2xl font-bold text-black">{day}</Text>
-          </View>
-        </View>
-        <View className="flex-row items-center justify-between">
-          <Text 
-            className="max-w-32 text-lg font-bold text-black"
-            numberOfLines={2}
-            ellipsizeMode="tail"
+      <View className="mr-4 flex-row">
+        <TouchableOpacity onPress={onPress} activeOpacity={0.8} className="flex-1">
+          <View 
+            className="h-[108] w-full rounded-xl border-2 bg-white p-3"
+            style={{ borderColor: borderColor || defaultBorderColor }}
           >
-            {event.name}
-          </Text>
-          <View>
-
-          {/* Time */}
-          <View className="flex-row items-center gap-x-1">
-            <Image
-              source={require("@/assets/images/icons/sports/Runbout_Icons__Time.png")}
-              resizeMode="contain"
-              className="h-4 w-4"
-              style={{ tintColor: iconColor || defaultIconColor }}
-            />
-            <Text className="text-sm text-black">{time}</Text>
-          </View>
-
-          {/* Location */}
-          <View className="flex-row items-center gap-x-1">
-            <Image
-              source={require("@/assets/images/icons/sports/Runbout_Icons__MapView.png")}
-              resizeMode="contain"
-              className="h-4 w-4"
-              style={{ tintColor: iconColor || defaultIconColor }}
-            />
-            <Text 
-              className="max-w-32 text-sm text-black"
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {event.location.name}
-            </Text>
-          </View>
-          </View>
-
-          {/* Participants */}
-          <View className="mt-2">
-            {loading ? (
-              <Text className="text-xs text-gray-500">...</Text>
-            ) : !event.participants || participants.length === 0 ? (
-              <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
-                <Text className="text-sm font-bold text-black">0</Text>
+            {/* Top Section - Sport Icon and Date */}
+            <View className="flex-row items-center justify-between">
+              <Image
+                source={getSportIcon(event.type)}
+                className="h-8 w-8"
+                resizeMode="contain"
+                style={{ tintColor: iconColor || defaultIconColor }}
+              />
+              <View className="flex items-center">
+                <Text className="-mb-1 text-xs font-bold text-black">{month}</Text>
+                <Text className="text-2xl font-bold text-black">{day}</Text>
               </View>
-            ) : (
-              <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
-                <Text className="text-sm font-bold text-black">
-                  +{event.participants.length}
+            </View>
+            <View className="flex-row items-center justify-between">
+              <Text 
+                className="max-w-32 text-lg font-bold text-black"
+                numberOfLines={2}
+                ellipsizeMode="tail"
+              >
+                {event.name}
+              </Text>
+              <View>
+
+              {/* Time */}
+              <View className="flex-row items-center gap-x-1">
+                <Image
+                  source={require("@/assets/images/icons/sports/Runbout_Icons__Time.png")}
+                  resizeMode="contain"
+                  className="h-4 w-4"
+                  style={{ tintColor: iconColor || defaultIconColor }}
+                />
+                <Text className="text-sm text-black">{time}</Text>
+              </View>
+
+              {/* Location */}
+              <View className="flex-row items-center gap-x-1">
+                <Image
+                  source={require("@/assets/images/icons/sports/Runbout_Icons__MapView.png")}
+                  resizeMode="contain"
+                  className="h-4 w-4"
+                  style={{ tintColor: iconColor || defaultIconColor }}
+                />
+                <Text 
+                  className="max-w-32 text-sm text-black"
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  {event.location.name}
                 </Text>
               </View>
-            )}
-          </View>
-        </View>
+              </View>
 
+              {/* Participants */}
+              <View className="mt-2">
+                {loading ? (
+                  <Text className="text-xs text-gray-500">...</Text>
+                ) : !event.participants || participants.length === 0 ? (
+                  <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
+                    <Text className="text-sm font-bold text-black">0</Text>
+                  </View>
+                ) : (
+                  <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
+                    <Text className="text-sm font-bold text-black">
+                      +{event.participants.length}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        {/* Like and Poll Icons */}
+        <View className="ml-3 justify-center" style={{ gap: 12 }}>
+          {/* Like Icon (Toggle) */}
+          <TouchableOpacity
+            onPress={handleLikePress}
+            activeOpacity={0.7}
+            className="items-center justify-center"
+          >
+            <Image
+              source={require("@/assets/images/icons/sports/Runbout_Icons__Like.png")}
+              resizeMode="contain"
+              style={{
+                width: 22,
+                height: 22,
+                tintColor: isLiked ? (iconColor || defaultIconColor) : "#626670",
+              }}
+            />
+          </TouchableOpacity>
+
+          {/* Poll Icon (Button) */}
+          <TouchableOpacity
+            onPress={handlePollPress}
+            activeOpacity={0.7}
+            className="items-center justify-center"
+          >
+            <Image
+              source={require("@/assets/images/icons/sports/Runbout_Icons__Poll.png")}
+              resizeMode="contain"
+              style={{
+                width: 22,
+                height: 20,
+                tintColor: "#626670",
+              }}
+            />
+          </TouchableOpacity>
         </View>
-      </TouchableOpacity>
+      </View>
     );
   }
 

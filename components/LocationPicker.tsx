@@ -14,6 +14,8 @@ import {
     View
 } from 'react-native';
 import MapView, { Marker, Region } from 'react-native-maps';
+import { Facility, findClosestFacility, getAllFacilities } from '@/services/FacilityService';
+import FacilityCard from './FacilityCard';
 
 export interface LocationData {
   latitude: number;
@@ -32,6 +34,7 @@ interface LocationPickerProps {
   onLocationSelect: (location: LocationData) => void;
   placeholder?: string;
   required?: boolean;
+  disableFacilityDetection?: boolean;
 }
 
 const LocationPicker: React.FC<LocationPickerProps> = ({
@@ -39,6 +42,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   onLocationSelect,
   placeholder = 'Select location',
   required = false,
+  disableFacilityDetection = false,
 }) => {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,6 +59,11 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   const [isLoadingCurrentLocation, setIsLoadingCurrentLocation] = useState(false);
   const [fadeAnim] = useState(new Animated.Value(0));
   const [hasUserSelected, setHasUserSelected] = useState(false);
+  
+  // Facility detection state
+  const [matchedFacility, setMatchedFacility] = useState<(Facility & { distance: number }) | null>(null);
+  const [showFacilityCard, setShowFacilityCard] = useState(false);
+  const [facilities, setFacilities] = useState<Facility[]>([]);
 
   // Debounce utility function - moved above useCallback to fix dependency issue
   function debounce<T extends (...args: any[]) => any>(func: T, wait: number): T {
@@ -64,6 +73,30 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       timeout = setTimeout(() => func(...args), wait);
     }) as T;
   }
+
+  // Fetch facilities when modal opens (only if facility detection is enabled)
+  useEffect(() => {
+    if (isModalVisible && !disableFacilityDetection) {
+      const loadFacilities = async () => {
+        try {
+          const allFacilities = await getAllFacilities();
+          setFacilities(allFacilities);
+          if (allFacilities.length === 0) {
+            console.log('No facilities found in database');
+          }
+        } catch (error: any) {
+          // Silently handle errors - don't disrupt location picking
+          if (error?.code === 'firestore/permission-denied') {
+            console.warn('Permission denied when loading facilities. Facility detection disabled.');
+          } else {
+            console.error('Error loading facilities:', error);
+          }
+          setFacilities([]); // Set empty array so facility detection doesn't work
+        }
+      };
+      loadFacilities();
+    }
+  }, [isModalVisible, disableFacilityDetection]);
 
   useEffect(() => {
     if (value) {
@@ -106,6 +139,16 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       setIsSearching(true);
       try {
         const results = await Location.geocodeAsync(query);
+        console.log('Geocode results:', results.length, 'results found for:', query);
+        
+        if (results.length === 0) {
+          console.log('No geocoding results found');
+          setSuggestions([]);
+          setShowSuggestions(false);
+          setIsSearching(false);
+          return;
+        }
+
         const suggestionResults: LocationSuggestion[] = results.slice(0, 5).map((result, index) => ({
           address: query + (index > 0 ? `, Result ${index + 1}` : ''),
           latitude: result.latitude,
@@ -129,7 +172,12 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
                 ...suggestion,
                 address: detailedAddress || suggestion.address,
               };
-            } catch {
+            } catch (error: any) {
+              // Ignore harmless geocoding warnings (common on iOS Simulator)
+              const errorMessage = error?.message || String(error);
+              if (!errorMessage.includes('default.csv') && !errorMessage.includes('GeoServices')) {
+                console.log('Reverse geocode error for suggestion:', error);
+              }
               return suggestion;
             }
           })
@@ -137,9 +185,24 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
 
         setSuggestions(detailedSuggestions);
         setShowSuggestions(detailedSuggestions.length > 0);
-      } catch {
-        setSuggestions([]);
-        setShowSuggestions(false);
+      } catch (error: any) {
+        // Ignore harmless geocoding warnings (common on iOS Simulator)
+        const errorMessage = error?.message || String(error);
+        if (errorMessage.includes('default.csv') || errorMessage.includes('GeoServices')) {
+          // This is a known iOS Simulator limitation - geocoding may still work
+          console.log('Geocoding warning (expected on simulator):', errorMessage);
+          setSuggestions([]);
+          setShowSuggestions(false);
+        } else {
+          console.error('Geocoding error:', error);
+          Alert.alert(
+            'Location Search Issue',
+            'Unable to search locations. This may be due to emulator limitations. Try:\n\n1. Testing on a physical device\n2. Tapping the map directly\n3. Using the current location button',
+            [{ text: 'OK' }]
+          );
+          setSuggestions([]);
+          setShowSuggestions(false);
+        }
       } finally {
         setIsSearching(false);
       }
@@ -152,7 +215,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
     debouncedSearch(text);
   };
 
-  const handleSuggestionSelect = (suggestion: LocationSuggestion) => {
+  const handleSuggestionSelect = async (suggestion: LocationSuggestion) => {
     const newLocation: LocationData = {
       latitude: suggestion.latitude,
       longitude: suggestion.longitude,
@@ -169,6 +232,22 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       latitudeDelta: 0.005,
       longitudeDelta: 0.005,
     });
+
+    // Check for nearby facilities (only if facility detection is enabled)
+    if (!disableFacilityDetection) {
+      try {
+        const closestFacility = await findClosestFacility(suggestion.latitude, suggestion.longitude);
+        if (closestFacility) {
+          setMatchedFacility(closestFacility);
+          setShowFacilityCard(true);
+        } else {
+          setMatchedFacility(null);
+          setShowFacilityCard(false);
+        }
+      } catch (error) {
+        console.error('Error checking for nearby facilities:', error);
+      }
+    }
   };
 
   const getCurrentLocation = async () => {
@@ -184,14 +263,24 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       const { latitude, longitude } = location.coords;
 
       // Get address for the current location
-      const addressResults = await Location.reverseGeocodeAsync({
-        latitude,
-        longitude,
-      });
+      let address = 'Current Location';
+      try {
+        const addressResults = await Location.reverseGeocodeAsync({
+          latitude,
+          longitude,
+        });
 
-      const address = addressResults[0]
-        ? `${addressResults[0].street || ''} ${addressResults[0].city || ''} ${addressResults[0].region || ''}`.trim()
-        : 'Current Location';
+        address = addressResults[0]
+          ? `${addressResults[0].street || ''} ${addressResults[0].city || ''} ${addressResults[0].region || ''}`.trim() || 'Current Location'
+          : 'Current Location';
+      } catch (error: any) {
+        // Ignore harmless geocoding warnings (common on iOS Simulator)
+        const errorMessage = error?.message || String(error);
+        if (!errorMessage.includes('default.csv') && !errorMessage.includes('GeoServices')) {
+          console.log('Reverse geocode error for current location:', error);
+        }
+        // Keep default 'Current Location' address
+      }
 
       const newLocation: LocationData = {
         latitude,
@@ -207,6 +296,22 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         latitudeDelta: 0.005,
         longitudeDelta: 0.005,
       });
+
+      // Check for nearby facilities (only if facility detection is enabled)
+      if (!disableFacilityDetection) {
+        try {
+          const closestFacility = await findClosestFacility(latitude, longitude);
+          if (closestFacility) {
+            setMatchedFacility(closestFacility);
+            setShowFacilityCard(true);
+          } else {
+            setMatchedFacility(null);
+            setShowFacilityCard(false);
+          }
+        } catch (error) {
+          console.error('Error checking for nearby facilities:', error);
+        }
+      }
     } catch {
       Alert.alert('Error', 'Failed to get current location. Please try again.');
     } finally {
@@ -238,8 +343,12 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       } else {
         Alert.alert('Not found', 'Location not found. Please try a different search term.');
       }
-    } catch {
-      Alert.alert('Error', 'Failed to search location. Please try again.');
+    } catch (error: any) {
+      // Ignore harmless geocoding warnings (common on iOS Simulator)
+      const errorMessage = error?.message || String(error);
+      if (!errorMessage.includes('default.csv') && !errorMessage.includes('GeoServices')) {
+        Alert.alert('Error', 'Failed to search location. Please try again.');
+      }
     }
   };
 
@@ -250,14 +359,24 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
     setShowSuggestions(false);
 
     try {
-      const addressResults = await Location.reverseGeocodeAsync({
-        latitude,
-        longitude,
-      });
+      let address = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+      try {
+        const addressResults = await Location.reverseGeocodeAsync({
+          latitude,
+          longitude,
+        });
 
-      const address = addressResults[0]
-        ? `${addressResults[0].street || ''} ${addressResults[0].city || ''} ${addressResults[0].region || ''}`.trim()
-        : `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+        address = addressResults[0]
+          ? `${addressResults[0].street || ''} ${addressResults[0].city || ''} ${addressResults[0].region || ''}`.trim() || address
+          : address;
+      } catch (error: any) {
+        // Ignore harmless geocoding warnings (common on iOS Simulator)
+        const errorMessage = error?.message || String(error);
+        if (!errorMessage.includes('default.csv') && !errorMessage.includes('GeoServices')) {
+          console.log('Reverse geocode error for map press:', error);
+        }
+        // Keep coordinate-based address
+      }
 
       const newLocation: LocationData = {
         latitude,
@@ -267,8 +386,28 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
 
       setSelectedLocation(newLocation);
       setHasUserSelected(true);
-    } catch {
+
+      // Check for nearby facilities (only if facility detection is enabled)
+      if (!disableFacilityDetection) {
+        try {
+          const closestFacility = await findClosestFacility(latitude, longitude);
+          if (closestFacility) {
+            setMatchedFacility(closestFacility);
+            setShowFacilityCard(true);
+          } else {
+            setMatchedFacility(null);
+            setShowFacilityCard(false);
+          }
+        } catch (error) {
+          console.error('Error checking for nearby facilities:', error);
+        }
+      }
+    } catch (error: any) {
       // Fallback to coordinates if reverse geocoding fails
+      const errorMessage = error?.message || String(error);
+      if (!errorMessage.includes('default.csv') && !errorMessage.includes('GeoServices')) {
+        console.error('Error handling map press:', error);
+      }
       const newLocation: LocationData = {
         latitude,
         longitude,
@@ -298,6 +437,13 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
     setSearchQuery('');
     setSuggestions([]);
     setShowSuggestions(false);
+    // Clean up facility state
+    setMatchedFacility(null);
+    setShowFacilityCard(false);
+  };
+
+  const handleFacilityCardDismiss = () => {
+    setShowFacilityCard(false);
   };
 
   const displayText = selectedLocation?.address || placeholder;
@@ -315,7 +461,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
           Location{required && <Text className="text-red-500"> *</Text>}
         </Text>
         <Text
-          className={`flex-1 text-right ${selectedLocation ? 'text-gray-700' : 'text-gray-400'}`}
+          className={`flex-1 text-right ${selectedLocation ? 'text-[#22272D]' : 'text-[#969696]'}`}
           numberOfLines={1}
         >
           {displayText}
@@ -328,16 +474,19 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         presentationStyle="pageSheet"
         onRequestClose={closeModal}
       >
-        <View className="flex-1 bg-white">
+        <View className="flex-1 bg-[#EBEFF2]">
           {/* Header */}
-          <View className="flex-row items-center justify-between border-b border-gray-200 px-4 py-3">
+          <View 
+            className="flex-row items-center justify-between border-b border-[#D9D9D9] bg-white px-4 py-3"
+            style={{ zIndex: 1001 }}
+          >
             <TouchableOpacity onPress={closeModal}>
-              <Text className="text-lg text-blue-500">Cancel</Text>
+              <Text className="text-lg text-[#00B0FF]">Cancel</Text>
             </TouchableOpacity>
-            <Text className="text-lg font-semibold">Select Location</Text>
+            <Text className="text-lg font-semibold text-[#22272D]">Select Location</Text>
             <TouchableOpacity onPress={confirmSelection} disabled={!selectedLocation}>
               <Text
-                className={`text-lg ${selectedLocation ? 'text-blue-500' : 'text-gray-400'}`}
+                className={`text-lg ${selectedLocation ? 'text-[#00B0FF]' : 'text-[#969696]'}`}
               >
                 Done
               </Text>
@@ -350,7 +499,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
               style={{ 
                 flex: 1, 
                 width: '100%',
-                backgroundColor: '#f5f5f5'
+                backgroundColor: '#EBEFF2'
               }}
               region={region}
               onRegionChangeComplete={setRegion}
@@ -373,6 +522,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
                   }}
                   title="Selected Location"
                   description={selectedLocation.address}
+                  pinColor="#00B0FF"
                 />
               )}
             </MapView>
@@ -382,24 +532,25 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
               style={{
                 position: 'absolute',
                 top: 20,
-                left: 20,
-                right: 20,
+                left: 16,
+                right: 16,
                 backgroundColor: 'white',
-                borderRadius: 12,
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.25,
-                shadowRadius: 3.84,
-                elevation: 5,
+                borderRadius: 16,
+                shadowColor: '#22272D',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.15,
+                shadowRadius: 8,
+                elevation: 8,
                 paddingHorizontal: 16,
-                paddingVertical: 12,
+                paddingVertical: 14,
                 zIndex: 1000,
               }}
             >
               <View className="flex-row gap-x-2">
                 <TextInput
-                  className="flex-1 rounded-lg border border-gray-300 bg-gray-50 px-3 py-2"
+                  className="flex-1 rounded-lg border border-[#D9D9D9] bg-[#EBEFF2] px-3 py-2.5 text-[#22272D]"
                   placeholder="Search for a location..."
+                  placeholderTextColor="#969696"
                   value={searchQuery}
                   onChangeText={handleSearchQueryChange}
                   onSubmitEditing={searchLocation}
@@ -408,12 +559,19 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
                 />
                 <TouchableOpacity
                   onPress={searchLocation}
-                  className="rounded-lg bg-blue-500 px-4 py-2"
+                  style={{
+                    backgroundColor: '#00B0FF',
+                    borderRadius: 8,
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                  }}
                 >
                   {isSearching ? (
                     <ActivityIndicator size="small" color="white" />
                   ) : (
-                    <Text className="font-medium text-white">Search</Text>
+                    <Text className="font-semibold text-white">Search</Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -422,12 +580,13 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
               {showSuggestions && suggestions.length > 0 && (
                 <View
                   style={{
-                    marginTop: 8,
+                    marginTop: 10,
                     maxHeight: 200,
                     backgroundColor: 'white',
-                    borderRadius: 8,
+                    borderRadius: 12,
                     borderWidth: 1,
-                    borderColor: '#e5e7eb',
+                    borderColor: '#D9D9D9',
+                    overflow: 'hidden',
                   }}
                 >
                   <ScrollView
@@ -440,20 +599,21 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
                         key={index}
                         onPress={() => handleSuggestionSelect(suggestion)}
                         style={{
-                          paddingHorizontal: 12,
-                          paddingVertical: 10,
+                          paddingHorizontal: 14,
+                          paddingVertical: 12,
                           borderBottomWidth: index < suggestions.length - 1 ? 1 : 0,
-                          borderBottomColor: '#f3f4f6',
+                          borderBottomColor: '#EBEFF2',
+                          backgroundColor: 'white',
                         }}
                       >
                         <Text
-                          className="text-gray-800"
+                          className="text-[#22272D]"
                           numberOfLines={1}
                           ellipsizeMode="tail"
                         >
                           {suggestion.address}
                         </Text>
-                        <Text className="mt-1 text-xs text-gray-500">
+                        <Text className="mt-1 text-xs text-[#969696]">
                           {suggestion.latitude.toFixed(4)}, {suggestion.longitude.toFixed(4)}
                         </Text>
                       </TouchableOpacity>
@@ -469,27 +629,27 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
               disabled={isLoadingCurrentLocation}
               style={{
                 position: 'absolute',
-                bottom: 100,
+                bottom: selectedLocation ? 100 : 30,
                 right: 20,
-                width: 50,
-                height: 50,
-                borderRadius: 25,
-                backgroundColor: 'white',
+                width: 56,
+                height: 56,
+                borderRadius: 28,
+                backgroundColor: '#00B0FF',
                 justifyContent: 'center',
                 alignItems: 'center',
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.25,
-                shadowRadius: 3.84,
-                elevation: 5,
+                shadowColor: '#22272D',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.2,
+                shadowRadius: 8,
+                elevation: 8,
               }}
             >
               {isLoadingCurrentLocation ? (
-                <ActivityIndicator size="small" color="#007AFF" />
+                <ActivityIndicator size="small" color="white" />
               ) : (
                 <Image
                   source={getUiIcon('currentLocation')}
-                  style={{ width: 24, height: 24 }}
+                  style={{ width: 28, height: 28, tintColor: '#FFFFFF' }}
                   resizeMode="contain"
                 />
               )}
@@ -500,8 +660,8 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
               style={{
                 position: 'absolute',
                 bottom: 20,
-                left: '10%',
-                right: '10%',
+                left: 20,
+                right: 20,
                 opacity: fadeAnim,
                 transform: [{ translateY: fadeAnim.interpolate({
                   inputRange: [0, 1],
@@ -510,56 +670,40 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
               }}
               pointerEvents={selectedLocation ? 'auto' : 'none'}
             >
-              <View className="rounded-lg bg-white p-4 shadow-lg">
-                <Text className="font-medium text-gray-800" numberOfLines={2}>
+              <View 
+                style={{
+                  backgroundColor: 'white',
+                  borderRadius: 16,
+                  padding: 16,
+                  shadowColor: '#22272D',
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.15,
+                  shadowRadius: 8,
+                  elevation: 8,
+                }}
+              >
+                <Text 
+                  className="font-semibold text-[#22272D]" 
+                  numberOfLines={2}
+                  style={{ fontSize: 15 }}
+                >
                   {selectedLocation?.address || ''}
                 </Text>
-                <Text className="mt-1 text-xs text-gray-500">
+                <Text className="mt-1.5 text-xs text-[#969696]">
                   {selectedLocation ? `${selectedLocation.latitude.toFixed(6)}, ${selectedLocation.longitude.toFixed(6)}` : ''}
                 </Text>
               </View>
             </Animated.View>
-
-            {/* Floating Map View Button */}
-            <TouchableOpacity
-              onPress={() => {
-                setRegion({
-                  latitude: selectedLocation?.latitude || 13.1939,
-                  longitude: selectedLocation?.longitude || -59.5432,
-                  latitudeDelta: 0.0922,
-                  longitudeDelta: 0.0421,
-                });
-                setShowSuggestions(false);
-              }}
-              disabled={!selectedLocation}
-              style={{
-                position: 'absolute',
-                bottom: 100,
-                left: 20,
-                width: 50,
-                height: 50,
-                borderRadius: 25,
-                backgroundColor: 'white',
-                justifyContent: 'center',
-                alignItems: 'center',
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.25,
-                shadowRadius: 3.84,
-                elevation: 5,
-              }}
-            >
-              <Image
-                source={getUiIcon('mapView')}
-                style={{
-                  width: 24,
-                  height: 24,
-                  tintColor: "#333",
-                }}
-                resizeMode="contain"
-              />
-            </TouchableOpacity>
           </View>
+
+          {/* Facility Card - Outside MapView container so it's positioned relative to Modal */}
+          {!disableFacilityDetection && matchedFacility && (
+            <FacilityCard
+              facility={matchedFacility}
+              visible={showFacilityCard}
+              onDismiss={handleFacilityCardDismiss}
+            />
+          )}
         </View>
       </Modal>
     </>

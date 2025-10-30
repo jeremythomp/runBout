@@ -1,87 +1,87 @@
+import { facilityOnboardingStep2Schema } from "@/schemas/auth";
 import { AntDesign } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { getAuth } from "@react-native-firebase/auth";
 import { doc, getFirestore, updateDoc } from "@react-native-firebase/firestore";
 import { router } from "expo-router";
 import React, { useState } from "react";
+import { Controller, useFieldArray, useForm } from "react-hook-form";
 import {
   Alert,
-  Dimensions,
   Image,
   ImageBackground,
   SafeAreaView,
   ScrollView,
   StatusBar,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 
-type FacilityFeature = {
-  name: string;
-  quantity: number;
-};
-
-type Amenity = {
-  name: string;
-  added: boolean;
-};
-
-type Equipment = {
-  name: string;
-  quantity: number;
-  price: string;
-};
-
 const FacilityOnboardingStep2 = () => {
   const [loading, setLoading] = useState(false);
-  const { width, height } = Dimensions.get("window");
 
-  const [facilityFeatures, setFacilityFeatures] = useState<FacilityFeature[]>([
-    { name: "Field Hockey Pitch", quantity: 1 },
-    { name: "Small Hockey Field", quantity: 0 },
-  ]);
+  const {
+    control,
+    handleSubmit,
+    watch,
+    setValue,
+  } = useForm({
+    resolver: zodResolver(facilityOnboardingStep2Schema),
+    defaultValues: {
+      facilityFeatures: [{ name: "", quantity: 1 }],
+      amenities: [{ name: "", added: false }],
+      equipment: [{ name: "", quantity: 1 }],
+    },
+    mode: "onChange",
+  });
 
-  const [amenities, setAmenities] = useState<Amenity[]>([
-    { name: "Locker Rooms", added: false },
-    { name: "Showers", added: false },
-    { name: "Flood Lights", added: false },
-    { name: "Equipment Rental", added: false },
-    { name: "Scoreboard", added: false },
-    { name: "Accessibility Features", added: false },
-  ]);
+  const { fields: facilityFeatureFields, append: appendFeature, remove: removeFeature } = useFieldArray({
+    control,
+    name: "facilityFeatures",
+  });
 
-  const [equipment, setEquipment] = useState<Equipment[]>([
-    { name: "Hockey Sticks", quantity: 24, price: "$$" },
-    { name: "Hockey Balls", quantity: 10, price: "$$" },
-    { name: "Goals & Nets", quantity: 10, price: "$$" },
-    { name: "Cones & Markers", quantity: 50, price: "$$" },
-  ]);
+  const { fields: amenityFields, append: appendAmenity, remove: removeAmenity } = useFieldArray({
+    control,
+    name: "amenities",
+  });
 
-  const updateFeatureQuantity = (index: number, delta: number) => {
-    setFacilityFeatures(prev => {
-      const updated = [...prev];
-      updated[index].quantity = Math.max(0, updated[index].quantity + delta);
-      return updated;
-    });
+  const { fields: equipmentFields, append: appendEquipment, remove: removeEquipment } = useFieldArray({
+    control,
+    name: "equipment",
+  });
+
+  const addFeature = () => {
+    appendFeature({ name: "", quantity: 1 });
   };
 
-  const toggleAmenity = (index: number) => {
-    setAmenities(prev => {
-      const updated = [...prev];
-      updated[index].added = !updated[index].added;
-      return updated;
-    });
+  const updateFeatureQuantity = (index: number, delta: number) => {
+    const currentFeatures = watch("facilityFeatures");
+    if (currentFeatures && currentFeatures[index] && currentFeatures[index].quantity !== undefined) {
+      const newQuantity = Math.max(0, (currentFeatures[index].quantity || 0) + delta);
+      setValue(`facilityFeatures.${index}.quantity`, newQuantity);
+    }
+  };
+
+  const addAmenity = () => {
+    appendAmenity({ name: "", added: false });
   };
 
   const updateEquipmentQuantity = (index: number, delta: number) => {
-    setEquipment(prev => {
-      const updated = [...prev];
-      updated[index].quantity = Math.max(0, updated[index].quantity + delta);
-      return updated;
-    });
+    const currentEquipment = watch("equipment");
+    const item = currentEquipment?.[index];
+    if (item && item.quantity !== undefined) {
+      const newQuantity = Math.max(0, item.quantity + delta);
+      setValue(`equipment.${index}.quantity`, newQuantity);
+    }
   };
 
-  const handleContinue = async () => {
+  const addEquipment = () => {
+    appendEquipment({ name: "", quantity: 1 });
+  };
+
+  const onSubmit = async (data: any) => {
     setLoading(true);
     try {
       const auth = getAuth();
@@ -90,9 +90,9 @@ const FacilityOnboardingStep2 = () => {
       if (user) {
         const db = getFirestore();
         await updateDoc(doc(db, "users", user.uid), {
-          facilityFeatures: facilityFeatures.filter(f => f.quantity > 0),
-          amenities: amenities.filter(a => a.added).map(a => a.name),
-          equipment: equipment.filter(e => e.quantity > 0),
+          facilityFeatures: data.facilityFeatures.filter((f: any) => f.quantity > 0 && f.name.trim() !== ""),
+          amenities: data.amenities.filter((a: any) => a.name.trim() !== "").map((a: any) => a.name),
+          equipment: data.equipment.filter((e: any) => e.quantity > 0 && e.name.trim() !== ""),
           onboardingCompleted: true,
           onboardingStep: 2,
         });
@@ -111,7 +111,7 @@ const FacilityOnboardingStep2 = () => {
   return (
     <ImageBackground
       source={require("@/assets/images/dark-bg.jpg")}
-      style={{ width: width, height: height, flex: 1 }}
+      style={{ flex: 1 }}
       resizeMode="cover"
     >
       <StatusBar barStyle="light-content" />
@@ -159,32 +159,71 @@ const FacilityOnboardingStep2 = () => {
               FACILITY FEATURES
             </Text>
             <View className="rounded-lg bg-[#22272D] px-5 py-3">
-              {facilityFeatures.map((feature, index) => (
-                <View key={feature.name}>
-                  <View className="flex-row items-center justify-between py-2.5">
-                    <Text className="flex-1 text-sm text-[#ACB2C0]">{feature.name}</Text>
-                    <View className="flex-row items-center gap-2">
-                      <Text className="min-w-[40px] text-right text-sm text-white">{feature.quantity}</Text>
-                      <TouchableOpacity 
-                        onPress={() => updateFeatureQuantity(index, -1)}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      >
-                        <Text className="text-xs text-[#00B0FF]">-</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity 
-                        onPress={() => updateFeatureQuantity(index, 1)}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      >
-                        <AntDesign name="plus" size={5} color="#00B0FF" />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                  {index < facilityFeatures.length - 1 && (
+              {facilityFeatureFields.map((field, index) => (
+                <View key={field.id}>
+                  <Controller
+                    control={control}
+                    name={`facilityFeatures.${index}.name`}
+                    render={({ field: { onChange, value } }) => (
+                      <View className="flex-row items-center justify-between py-2.5">
+                        <View className="mr-2 flex-1">
+                          <TextInput
+                            className="flex-1 bg-transparent text-sm text-white"
+                            placeholder="Feature name"
+                            placeholderTextColor="#ACB2C0"
+                            value={value || ""}
+                            onChangeText={onChange}
+                          />
+                        </View>
+                        <View className="flex-row items-center gap-2">
+                          <TouchableOpacity 
+                            onPress={() => updateFeatureQuantity(index, -1)}
+                            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                          >
+                            <Text className="text-lg font-bold text-[#00B0FF]">-</Text>
+                          </TouchableOpacity>
+                          <Text className="min-w-[30px] text-center text-sm text-white">
+                            {watch(`facilityFeatures.${index}.quantity`)}
+                          </Text>
+                          <TouchableOpacity 
+                            onPress={() => updateFeatureQuantity(index, 1)}
+                            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                          >
+                            <AntDesign name="plus" size={16} color="#00B0FF" />
+                          </TouchableOpacity>
+                          {facilityFeatureFields.length > 1 && (
+                            <>
+                              <View className="w-4" />
+                              <TouchableOpacity
+                                onPress={() => removeFeature(index)}
+                                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                              >
+                                <AntDesign name="close" size={14} color="#ACB2C0" />
+                              </TouchableOpacity>
+                            </>
+                          )}
+                        </View>
+                      </View>
+                    )}
+                  />
+                  {index < facilityFeatureFields.length - 1 && (
                     <View className="h-[1px] bg-black/25" />
                   )}
                 </View>
               ))}
             </View>
+            
+            {/* ADD Button - Outside the gray box */}
+            <TouchableOpacity
+              onPress={addFeature}
+              className="mt-3 flex-row items-center gap-1 self-end"
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <AntDesign name="plus" size={12} color="#00B0FF" />
+              <Text className="text-[10px] font-bold tracking-[0.8px] text-[#00B0FF]">
+                ADD
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* AMENITIES */}
@@ -193,27 +232,55 @@ const FacilityOnboardingStep2 = () => {
               AMENITIES
             </Text>
             <View className="rounded-lg bg-[#22272D] px-5 py-3">
-              {amenities.map((amenity, index) => (
-                <View key={amenity.name}>
-                  <View className="flex-row items-center justify-between py-2.5">
-                    <Text className="flex-1 text-sm text-[#ACB2C0]">{amenity.name}</Text>
-                    <TouchableOpacity
-                      onPress={() => toggleAmenity(index)}
-                      className="flex-row items-center gap-1"
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    >
-                      <AntDesign name="plus" size={5} color="#00B0FF" />
-                      <Text className="text-[10px] font-bold tracking-[0.8px] text-[#00B0FF]">
-                        ADD
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                  {index < amenities.length - 1 && (
+              {amenityFields.map((field, index) => (
+                <View key={field.id}>
+                  <Controller
+                    control={control}
+                    name={`amenities.${index}.name`}
+                    render={({ field: { onChange, value } }) => (
+                      <View className="flex-row items-center justify-between py-2.5">
+                        <View className="mr-2 flex-1">
+                          <TextInput
+                            className="flex-1 bg-transparent text-sm text-white"
+                            placeholder="Amenity name"
+                            placeholderTextColor="#ACB2C0"
+                            value={value || ""}
+                            onChangeText={onChange}
+                          />
+                        </View>
+                        <View className="flex-row items-center gap-2">
+                          {amenityFields.length > 1 && (
+                            <>
+                              <TouchableOpacity
+                                onPress={() => removeAmenity(index)}
+                                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                              >
+                                <AntDesign name="close" size={14} color="#ACB2C0" />
+                              </TouchableOpacity>
+                            </>
+                          )}
+                        </View>
+                      </View>
+                    )}
+                  />
+                  {index < amenityFields.length - 1 && (
                     <View className="h-[1px] bg-black/25" />
                   )}
                 </View>
               ))}
             </View>
+            
+            {/* ADD Button - Outside the gray box */}
+            <TouchableOpacity
+              onPress={addAmenity}
+              className="mt-3 flex-row items-center gap-1 self-end"
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <AntDesign name="plus" size={12} color="#00B0FF" />
+              <Text className="text-[10px] font-bold tracking-[0.8px] text-[#00B0FF]">
+                ADD
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* EQUIPMENT RENTAL */}
@@ -222,39 +289,87 @@ const FacilityOnboardingStep2 = () => {
               EQUIPMENT RENTAL
             </Text>
             <View className="rounded-lg bg-[#22272D] px-5 py-3">
-              {equipment.map((item, index) => (
-                <View key={item.name}>
-                  <View className="flex-row items-center justify-between py-2.5">
-                    <Text className="flex-1 text-sm text-[#ACB2C0]">{item.name}</Text>
-                    <View className="flex-row items-center gap-2">
-                      <Text className="min-w-[30px] text-right text-sm text-white">{item.price}</Text>
-                      <Text className="min-w-[30px] text-right text-sm text-white">{item.quantity}</Text>
-                      <TouchableOpacity 
-                        onPress={() => updateEquipmentQuantity(index, -1)}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      >
-                        <Text className="text-xs text-[#00B0FF]">-</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity 
-                        onPress={() => updateEquipmentQuantity(index, 1)}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      >
-                        <AntDesign name="plus" size={5} color="#00B0FF" />
-                      </TouchableOpacity>
+              {equipmentFields.map((field, index) => (
+                <View key={field.id}>
+                  <View className="flex-row items-center py-2.5">
+                    {/* Input to the left */}
+                    <View className="mr-2 flex-1">
+                      <Controller
+                        control={control}
+                        name={`equipment.${index}.name`}
+                        render={({ field: { onChange, value } }) => (
+                          <TextInput
+                            className="flex-1 bg-transparent text-sm text-white"
+                            placeholder="Equipment name"
+                            placeholderTextColor="#ACB2C0"
+                            value={value || ""}
+                            onChangeText={onChange}
+                          />
+                        )}
+                      />
+                    </View>
+                    
+                    {/* $$ in the middle - takes up middle space */}
+                    <View className="mx-4 flex-1 items-center">
+                      <Text className="text-sm text-[#ACB2C0]">$$</Text>
+                    </View>
+                    
+                    {/* Quantity controls to the right */}
+                    <View className="ml-auto flex-row items-center gap-2">
+                      <View className="flex-row items-center gap-2">
+                        <TouchableOpacity 
+                          onPress={() => updateEquipmentQuantity(index, -1)}
+                          hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                        >
+                          <Text className="text-lg font-bold text-[#00B0FF]">-</Text>
+                        </TouchableOpacity>
+                        <Text className="min-w-[30px] text-center text-sm text-white">
+                          {watch(`equipment.${index}.quantity`)}
+                        </Text>
+                        <TouchableOpacity 
+                          onPress={() => updateEquipmentQuantity(index, 1)}
+                          hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                        >
+                          <AntDesign name="plus" size={16} color="#00B0FF" />
+                        </TouchableOpacity>
+                      </View>
+                      {equipmentFields.length > 1 && (
+                        <>
+                          <View className="w-4" />
+                          <TouchableOpacity
+                            onPress={() => removeEquipment(index)}
+                            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                          >
+                            <AntDesign name="close" size={14} color="#ACB2C0" />
+                          </TouchableOpacity>
+                        </>
+                      )}
                     </View>
                   </View>
-                  {index < equipment.length - 1 && (
+                  {index < equipmentFields.length - 1 && (
                     <View className="h-[1px] bg-black/25" />
                   )}
                 </View>
               ))}
             </View>
+            
+            {/* ADD Button - Outside the gray box */}
+            <TouchableOpacity
+              onPress={addEquipment}
+              className="mt-3 flex-row items-center gap-1 self-end"
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <AntDesign name="plus" size={12} color="#00B0FF" />
+              <Text className="text-[10px] font-bold tracking-[0.8px] text-[#00B0FF]">
+                ADD
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Continue Button */}
           <View className="px-10">
             <TouchableOpacity
-              onPress={handleContinue}
+              onPress={handleSubmit(onSubmit)}
               disabled={loading}
               className="items-center justify-center rounded-lg bg-[#00B0FF] py-2.5"
             >

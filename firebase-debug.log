@@ -1,0 +1,231 @@
+[debug] [2025-10-29T16:24:41.779Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:41.780Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:41.782Z] Checked if tokens are valid: false, expires at: 1761672562841
+[debug] [2025-10-29T16:24:41.783Z] Checked if tokens are valid: false, expires at: 1761672562841
+[debug] [2025-10-29T16:24:41.783Z] > refreshing access token with scopes: []
+[debug] [2025-10-29T16:24:41.783Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2025-10-29T16:24:41.784Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2025-10-29T16:24:41.802Z] Checked if tokens are valid: false, expires at: 1761672562841
+[debug] [2025-10-29T16:24:41.802Z] Checked if tokens are valid: false, expires at: 1761672562841
+[debug] [2025-10-29T16:24:41.802Z] > refreshing access token with scopes: []
+[debug] [2025-10-29T16:24:41.802Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2025-10-29T16:24:41.802Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2025-10-29T16:24:41.806Z] Checked if tokens are valid: false, expires at: 1761672562841
+[debug] [2025-10-29T16:24:41.806Z] Checked if tokens are valid: false, expires at: 1761672562841
+[debug] [2025-10-29T16:24:41.806Z] > refreshing access token with scopes: []
+[debug] [2025-10-29T16:24:41.806Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2025-10-29T16:24:41.806Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2025-10-29T16:24:41.806Z] Checked if tokens are valid: false, expires at: 1761672562841
+[debug] [2025-10-29T16:24:41.806Z] Checked if tokens are valid: false, expires at: 1761672562841
+[debug] [2025-10-29T16:24:41.806Z] > refreshing access token with scopes: []
+[debug] [2025-10-29T16:24:41.806Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2025-10-29T16:24:41.806Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2025-10-29T16:24:42.284Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2025-10-29T16:24:42.284Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2025-10-29T16:24:42.296Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com [none]
+[debug] [2025-10-29T16:24:42.296Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.297Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2025-10-29T16:24:42.297Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2025-10-29T16:24:42.308Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com [none]
+[debug] [2025-10-29T16:24:42.308Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.310Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2025-10-29T16:24:42.310Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2025-10-29T16:24:42.317Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com [none]
+[debug] [2025-10-29T16:24:42.317Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.318Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2025-10-29T16:24:42.318Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2025-10-29T16:24:42.325Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com [none]
+[debug] [2025-10-29T16:24:42.325Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.767Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:42.767Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:42.767Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.767Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.767Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.767Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.768Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.768Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.768Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.768Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.768Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com [none]
+[debug] [2025-10-29T16:24:42.768Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.769Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com [none]
+[debug] [2025-10-29T16:24:42.769Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.769Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com [none]
+[debug] [2025-10-29T16:24:42.769Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.770Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com [none]
+[debug] [2025-10-29T16:24:42.770Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.790Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:42.790Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:42.791Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.791Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.791Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.791Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.791Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.791Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.791Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.791Z] Checked if tokens are valid: true, expires at: 1761758681318
+[debug] [2025-10-29T16:24:42.791Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com [none]
+[debug] [2025-10-29T16:24:42.791Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.791Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com [none]
+[debug] [2025-10-29T16:24:42.791Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.792Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com [none]
+[debug] [2025-10-29T16:24:42.792Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.792Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com [none]
+[debug] [2025-10-29T16:24:42.792Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T16:24:42.954Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com 403
+[debug] [2025-10-29T16:24:42.954Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com [omitted]
+[debug] [2025-10-29T16:24:43.005Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com 200
+[debug] [2025-10-29T16:24:43.005Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com [omitted]
+[debug] [2025-10-29T16:24:43.011Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com 200
+[debug] [2025-10-29T16:24:43.011Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com [omitted]
+[debug] [2025-10-29T16:24:43.057Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com 200
+[debug] [2025-10-29T16:24:43.057Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com [omitted]
+[debug] [2025-10-29T16:24:43.220Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com 403
+[debug] [2025-10-29T16:24:43.220Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com [omitted]
+[debug] [2025-10-29T16:24:43.241Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com 403
+[debug] [2025-10-29T16:24:43.242Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseio.com [omitted]
+[debug] [2025-10-29T16:24:43.328Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com 200
+[debug] [2025-10-29T16:24:43.328Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com [omitted]
+[debug] [2025-10-29T16:24:43.328Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com 200
+[debug] [2025-10-29T16:24:43.328Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebasedataconnect.googleapis.com [omitted]
+[debug] [2025-10-29T16:24:43.331Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com 200
+[debug] [2025-10-29T16:24:43.331Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com [omitted]
+[debug] [2025-10-29T16:24:43.353Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com 200
+[debug] [2025-10-29T16:24:43.353Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com [omitted]
+[debug] [2025-10-29T16:24:43.362Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com 200
+[debug] [2025-10-29T16:24:43.362Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firebaseapphosting.googleapis.com [omitted]
+[debug] [2025-10-29T16:24:43.378Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com 200
+[debug] [2025-10-29T16:24:43.378Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/cloudfunctions.googleapis.com [omitted]
+[debug] [2025-10-29T16:24:43.440Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.440Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.440Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.440Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.441Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.441Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.441Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.441Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.464Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.464Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.464Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.464Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.485Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.485Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.485Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.485Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.575Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.575Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.576Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.576Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.576Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.576Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.576Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.576Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.583Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.584Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.584Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.584Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.596Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.596Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.596Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.596Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.597Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.597Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.597Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.597Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.601Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.601Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.601Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.601Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.602Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.602Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.602Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.602Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.604Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.604Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.604Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.604Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.605Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.605Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.605Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.605Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.606Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.606Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T16:24:43.606Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T16:24:43.606Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T19:28:11.410Z] ----------------------------------------------------------------------
+[debug] [2025-10-29T19:28:11.414Z] Command:       /Users/jeremythompson/.nvm/versions/node/v23.10.0/bin/node /Users/jeremythompson/.nvm/versions/node/v23.10.0/bin/firebase deploy --only firestore:rules
+[debug] [2025-10-29T19:28:11.414Z] CLI Version:   14.22.0
+[debug] [2025-10-29T19:28:11.414Z] Platform:      darwin
+[debug] [2025-10-29T19:28:11.414Z] Node Version:  v23.10.0
+[debug] [2025-10-29T19:28:11.414Z] Time:          Wed Oct 29 2025 15:28:11 GMT-0400 (Atlantic Standard Time)
+[debug] [2025-10-29T19:28:11.415Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2025-10-29T19:28:11.415Z] >>> [apiv2][query] GET https://firebase-public.firebaseio.com/cli.json [none]
+[debug] [2025-10-29T19:28:11.509Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2025-10-29T19:28:11.510Z] > authorizing via signed-in user (jethompson21@gmail.com)
+[debug] [2025-10-29T19:28:11.510Z] [iam] checking project my-runbout-app for permissions ["datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get"]
+[debug] [2025-10-29T19:28:11.510Z] Checked if tokens are valid: false, expires at: 1761758681318
+[debug] [2025-10-29T19:28:11.510Z] Checked if tokens are valid: false, expires at: 1761758681318
+[debug] [2025-10-29T19:28:11.510Z] > refreshing access token with scopes: []
+[debug] [2025-10-29T19:28:11.510Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2025-10-29T19:28:11.510Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2025-10-29T19:28:11.810Z] <<< [apiv2][status] GET https://firebase-public.firebaseio.com/cli.json 200
+[debug] [2025-10-29T19:28:11.810Z] <<< [apiv2][body] GET https://firebase-public.firebaseio.com/cli.json {"cloudBuildErrorAfter":1594252800000,"cloudBuildWarnAfter":1590019200000,"defaultNode10After":1594252800000,"minVersion":"3.0.5","node8DeploysDisabledAfter":1613390400000,"node8RuntimeDisabledAfter":1615809600000,"node8WarnAfter":1600128000000}
+[debug] [2025-10-29T19:28:11.836Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2025-10-29T19:28:11.836Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2025-10-29T19:28:11.847Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/my-runbout-app:testIamPermissions [none]
+[debug] [2025-10-29T19:28:11.847Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/my-runbout-app:testIamPermissions x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T19:28:11.847Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/my-runbout-app:testIamPermissions {"permissions":["datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get"]}
+[debug] [2025-10-29T19:28:12.226Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/my-runbout-app:testIamPermissions 200
+[debug] [2025-10-29T19:28:12.226Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/my-runbout-app:testIamPermissions {"permissions":["datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get"]}
+[info] 
+[info] === Deploying to 'my-runbout-app'...
+[info] 
+[info] i  deploying firestore 
+[info] i  firestore: ensuring required API firestore.googleapis.com is enabled... 
+[debug] [2025-10-29T19:28:12.231Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:12.231Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:12.232Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firestore.googleapis.com [none]
+[debug] [2025-10-29T19:28:12.232Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firestore.googleapis.com x-goog-quota-user=projects/my-runbout-app
+[debug] [2025-10-29T19:28:12.876Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firestore.googleapis.com 200
+[debug] [2025-10-29T19:28:12.877Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/my-runbout-app/services/firestore.googleapis.com [omitted]
+[info] ✔  firestore: required API firestore.googleapis.com is enabled 
+[info] i  firestore: ensuring required API firestore.googleapis.com is enabled... 
+[debug] [2025-10-29T19:28:12.886Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:12.886Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:12.886Z] >>> [apiv2][query] GET https://firestore.googleapis.com/v1/projects/my-runbout-app/databases/(default) [none]
+[debug] [2025-10-29T19:28:13.452Z] <<< [apiv2][status] GET https://firestore.googleapis.com/v1/projects/my-runbout-app/databases/(default) 200
+[debug] [2025-10-29T19:28:13.453Z] <<< [apiv2][body] GET https://firestore.googleapis.com/v1/projects/my-runbout-app/databases/(default) {"name":"projects/my-runbout-app/databases/(default)","uid":"c3d31cfe-e0fe-44b2-ad48-9247f56b328a","createTime":"2025-06-19T19:32:53.444241Z","updateTime":"2025-06-19T19:32:53.444241Z","locationId":"nam5","type":"FIRESTORE_NATIVE","concurrencyMode":"PESSIMISTIC","versionRetentionPeriod":"3600s","earliestVersionTime":"2025-10-29T18:28:13.511008Z","appEngineIntegrationMode":"DISABLED","keyPrefix":"s","pointInTimeRecoveryEnablement":"POINT_IN_TIME_RECOVERY_DISABLED","deleteProtectionState":"DELETE_PROTECTION_DISABLED","databaseEdition":"STANDARD","freeTier":true,"realtimeUpdatesMode":"REALTIME_UPDATES_MODE_ENABLED","etag":"IMasuZGSypADMISxkYmd/o0D"}
+[info] i  firestore: reading indexes from firestore.indexes.json... 
+[info] i  cloud.firestore: checking firestore.rules for compilation errors... 
+[debug] [2025-10-29T19:28:13.455Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:13.455Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:13.455Z] >>> [apiv2][query] POST https://firebaserules.googleapis.com/v1/projects/my-runbout-app:test [none]
+[debug] [2025-10-29T19:28:13.455Z] >>> [apiv2][body] POST https://firebaserules.googleapis.com/v1/projects/my-runbout-app:test [omitted]
+[debug] [2025-10-29T19:28:13.920Z] <<< [apiv2][status] POST https://firebaserules.googleapis.com/v1/projects/my-runbout-app:test 200
+[debug] [2025-10-29T19:28:13.921Z] <<< [apiv2][body] POST https://firebaserules.googleapis.com/v1/projects/my-runbout-app:test {}
+[info] ✔  cloud.firestore: rules file firestore.rules compiled successfully 
+[debug] [2025-10-29T19:28:13.923Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:13.924Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:13.925Z] >>> [apiv2][query] GET https://firebaserules.googleapis.com/v1/projects/my-runbout-app/releases pageSize=10&pageToken=
+[debug] [2025-10-29T19:28:14.161Z] <<< [apiv2][status] GET https://firebaserules.googleapis.com/v1/projects/my-runbout-app/releases 200
+[debug] [2025-10-29T19:28:14.161Z] <<< [apiv2][body] GET https://firebaserules.googleapis.com/v1/projects/my-runbout-app/releases {"releases":[{"name":"projects/my-runbout-app/releases/cloud.firestore","rulesetName":"projects/my-runbout-app/rulesets/dbc6db75-36e5-43c8-a333-489d12df32d3","createTime":"2025-06-19T19:32:55.980621Z","updateTime":"2025-08-11T22:01:18.097708Z"},{"name":"projects/my-runbout-app/releases/firebase.storage/my-runbout-app.firebasestorage.app","rulesetName":"projects/my-runbout-app/rulesets/0ca7265a-1838-48a1-b624-a04ad4536f60","createTime":"2025-06-18T15:57:22.918152Z","updateTime":"2025-06-18T15:57:22.918152Z"}]}
+[debug] [2025-10-29T19:28:14.188Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:14.189Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:14.189Z] >>> [apiv2][query] GET https://firebaserules.googleapis.com/v1/projects/my-runbout-app/rulesets/dbc6db75-36e5-43c8-a333-489d12df32d3 [none]
+[debug] [2025-10-29T19:28:14.414Z] <<< [apiv2][status] GET https://firebaserules.googleapis.com/v1/projects/my-runbout-app/rulesets/dbc6db75-36e5-43c8-a333-489d12df32d3 200
+[debug] [2025-10-29T19:28:14.414Z] <<< [apiv2][body] GET https://firebaserules.googleapis.com/v1/projects/my-runbout-app/rulesets/dbc6db75-36e5-43c8-a333-489d12df32d3 [omitted]
+[info] i  firestore: uploading rules firestore.rules... 
+[debug] [2025-10-29T19:28:14.415Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:14.415Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:14.416Z] >>> [apiv2][query] POST https://firebaserules.googleapis.com/v1/projects/my-runbout-app/rulesets [none]
+[debug] [2025-10-29T19:28:14.416Z] >>> [apiv2][body] POST https://firebaserules.googleapis.com/v1/projects/my-runbout-app/rulesets [omitted]
+[debug] [2025-10-29T19:28:14.946Z] <<< [apiv2][status] POST https://firebaserules.googleapis.com/v1/projects/my-runbout-app/rulesets 200
+[debug] [2025-10-29T19:28:14.946Z] <<< [apiv2][body] POST https://firebaserules.googleapis.com/v1/projects/my-runbout-app/rulesets {"name":"projects/my-runbout-app/rulesets/16fdd100-520a-4be4-aa40-7cc3c49e0c74","source":{"files":[{"content":"rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    // Users collection - users can read/write their own document\n    match /users/{userId} {\n      allow read: if request.auth != null;\n      allow write: if request.auth != null && request.auth.uid == userId;\n    }\n\n    // Events collection - authenticated users can read all, write their own\n    match /events/{eventId} {\n      allow read: if request.auth != null;\n      allow create: if request.auth != null;\n      allow update, delete: if request.auth != null && \n        (resource.data.organizerId == request.auth.uid || \n         request.auth.uid in resource.data.participants);\n    }\n\n    // Notifications collection - users can only read/write their own notifications\n    match /notifications/{notificationId} {\n      allow read: if request.auth != null && \n        resource.data.userId == request.auth.uid;\n      allow create: if request.auth != null;\n      allow update, delete: if request.auth != null && \n        resource.data.userId == request.auth.uid;\n    }\n\n    // Default rule for other collections\n    match /{document=**} {\n      allow read, write: if request.auth != null;\n    }\n  }\n}","name":"firestore.rules"}]},"createTime":"2025-10-29T19:28:14.866191Z","metadata":{"services":["cloud.firestore"]}}
+[debug] [2025-10-29T19:28:14.946Z] [rules] created ruleset projects/my-runbout-app/rulesets/16fdd100-520a-4be4-aa40-7cc3c49e0c74
+[debug] [2025-10-29T19:28:14.947Z] [rules] releasing cloud.firestore/(default) with ruleset projects/my-runbout-app/rulesets/16fdd100-520a-4be4-aa40-7cc3c49e0c74
+[debug] [2025-10-29T19:28:14.947Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:14.947Z] Checked if tokens are valid: true, expires at: 1761769690836
+[debug] [2025-10-29T19:28:14.947Z] >>> [apiv2][query] PATCH https://firebaserules.googleapis.com/v1/projects/my-runbout-app/releases/cloud.firestore/(default) [none]
+[debug] [2025-10-29T19:28:14.947Z] >>> [apiv2][body] PATCH https://firebaserules.googleapis.com/v1/projects/my-runbout-app/releases/cloud.firestore/(default) {"release":{"name":"projects/my-runbout-app/releases/cloud.firestore/(default)","rulesetName":"projects/my-runbout-app/rulesets/16fdd100-520a-4be4-aa40-7cc3c49e0c74"}}
+[debug] [2025-10-29T19:28:15.403Z] <<< [apiv2][status] PATCH https://firebaserules.googleapis.com/v1/projects/my-runbout-app/releases/cloud.firestore/(default) 200

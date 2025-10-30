@@ -324,45 +324,6 @@ const CreateEventForm: React.FC<CreateEventFormProps> = ({ onSubmit }) => {
         endError={errors.endsAt?.message}
       />
 
-      {/* Location picker */}
-      <Controller
-        control={control}
-        name="location"
-        render={({ field: { onChange, value } }) => {
-          // Convert from new Event interface to LocationPicker interface
-          const locationForPicker = value ? {
-            latitude: value.coordinates[0],
-            longitude: value.coordinates[1],
-            address: value.address
-          } : undefined;
-
-          // Convert from LocationPicker interface back to new Event interface
-          const handleLocationSelect = (locationData: any) => {
-            onChange({
-              coordinates: [locationData.latitude, locationData.longitude],
-              name: locationData.address || '',
-              address: locationData.address
-            });
-          };
-
-          return (
-            <View>
-              <LocationPicker
-                value={locationForPicker}
-                onLocationSelect={handleLocationSelect}
-                placeholder="Location is required"
-                required={true}
-              />
-              {errors.location && (
-                <Text className="mt-1 text-sm text-red-500">
-                  {errors.location.message}
-                </Text>
-              )}
-            </View>
-          );
-        }}
-      />
-
       {/* Description */}
       <Controller
         control={control}
@@ -450,6 +411,45 @@ const CreateEventForm: React.FC<CreateEventFormProps> = ({ onSubmit }) => {
           {errors.visibility.message}
         </Text>
       )}
+
+      {/* Location picker */}
+      <Controller
+        control={control}
+        name="location"
+        render={({ field: { onChange, value } }) => {
+          // Convert from new Event interface to LocationPicker interface
+          const locationForPicker = value ? {
+            latitude: value.coordinates[0],
+            longitude: value.coordinates[1],
+            address: value.address
+          } : undefined;
+
+          // Convert from LocationPicker interface back to new Event interface
+          const handleLocationSelect = (locationData: any) => {
+            onChange({
+              coordinates: [locationData.latitude, locationData.longitude],
+              name: locationData.address || '',
+              address: locationData.address
+            });
+          };
+
+          return (
+            <View>
+              <LocationPicker
+                value={locationForPicker}
+                onLocationSelect={handleLocationSelect}
+                placeholder="Location is required"
+                required={true}
+              />
+              {errors.location && (
+                <Text className="mt-1 text-sm text-red-500">
+                  {errors.location.message}
+                </Text>
+              )}
+            </View>
+          );
+        }}
+      />
 
       {/* Participants Selection Modal */}
       <Modal

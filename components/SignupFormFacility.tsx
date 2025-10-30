@@ -1,4 +1,5 @@
 import { FacilitySignupFormData, facilitySignupSchema } from "@/schemas/auth";
+import LocationPicker from "@/components/LocationPicker";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, getAuth } from "@react-native-firebase/auth";
 import { doc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
@@ -6,7 +7,7 @@ import { router } from "expo-router";
 import { FirebaseError } from "firebase/app";
 import React, { useState } from 'react';
 import { Controller, useForm } from "react-hook-form";
-import { Alert, Image, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 interface SignupFormFacilityProps {
   onSubmit?: (data: FacilitySignupFormData) => void;
@@ -23,7 +24,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
       facilityName: "",
       facilityType: "",
       primaryContact: "",
-      address: "",
+      address: undefined,
       phone: "",
       email: "",
       businessRegistrationNumber: "",
@@ -38,6 +39,9 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
   const [loading, setLoading] = useState(false);
 
   const handleFormSubmit = async (data: FacilitySignupFormData) => {
+    // Dismiss keyboard first
+    Keyboard.dismiss();
+    
     setLoading(true);
     try {
       const auth = getAuth();
@@ -46,6 +50,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
       // Check if user already exists
       const signInMethods = await fetchSignInMethodsForEmail(auth, data.email);
       if (signInMethods.length > 0) {
+        setLoading(false);
         Alert.alert("Error", "An account with this email already exists. Please use a different email or try logging in.");
         return;
       }
@@ -59,7 +64,12 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
         facilityName: data.facilityName,
         facilityType: data.facilityType,
         primaryContact: data.primaryContact,
-        address: data.address,
+        address: data.address.address,
+        location: {
+          latitude: data.address.latitude,
+          longitude: data.address.longitude,
+          address: data.address.address,
+        },
         phone: data.phone,
         email: data.email,
         businessRegistrationNumber: data.businessRegistrationNumber,
@@ -70,17 +80,16 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
         updatedAt: serverTimestamp()
       });
 
-      Alert.alert("Success", "Facility account created successfully!");
+      setLoading(false);
       
-      // Navigate to facility onboarding
+      // Navigate to facility onboarding (without alert for smoother UX)
       router.replace("/(onboarding)/facility");
       
     } catch (error: any) {
       const err = error as FirebaseError;
+      setLoading(false);
       Alert.alert("Registration Failed", err.message);
       console.error("Facility signup error:", error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -108,6 +117,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
                   value={value}
                   onChangeText={onChange}
                   autoCapitalize="words"
+                  blurOnSubmit={false}
                 />
                 {errors.facilityName && (
                   <Text className="mt-1 text-xs text-red-500">
@@ -131,6 +141,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
                   value={value}
                   onChangeText={onChange}
                   autoCapitalize="words"
+                  blurOnSubmit={false}
                 />
                 {errors.facilityType && (
                   <Text className="mt-1 text-xs text-red-500">
@@ -154,6 +165,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
                   value={value}
                   onChangeText={onChange}
                   autoCapitalize="words"
+                  blurOnSubmit={false}
                 />
                 {errors.primaryContact && (
                   <Text className="mt-1 text-xs text-red-500">
@@ -164,27 +176,19 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
             )}
           />
 
-          {/* Address */}
+          {/* Address with Location Picker */}
           <Controller
             control={control}
             name="address"
             render={({ field: { onChange, value } }) => (
-              <View className="relative">
-                <TextInput
-                  className="rounded-lg bg-white px-4 py-3 pr-12 text-gray-900"
-                  placeholder="Address"
-                  placeholderTextColor="#9CA3AF"
+              <View>
+                <LocationPicker
                   value={value}
-                  onChangeText={onChange}
-                  autoCapitalize="words"
+                  onLocationSelect={onChange}
+                  placeholder="Select facility address"
+                  required={true}
+                  disableFacilityDetection={true}
                 />
-                <View className="absolute right-3 top-3">
-                  <Image
-                    source={require("@/assets/images/icons/sports/Runbout_Icons__MapView.png")}
-                    style={{ width: 20, height: 20, opacity: 0.6 }}
-                    resizeMode="contain"
-                  />
-                </View>
                 {errors.address && (
                   <Text className="mt-1 text-xs text-red-500">
                     {errors.address.message}
@@ -209,6 +213,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
                     onChangeText={onChange}
                     keyboardType="phone-pad"
                     maxLength={15}
+                    blurOnSubmit={false}
                   />
                   {errors.phone && (
                     <Text className="mt-1 text-xs text-red-500">
@@ -231,6 +236,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
                     onChangeText={onChange}
                     keyboardType="email-address"
                     autoCapitalize="none"
+                    blurOnSubmit={false}
                   />
                   {errors.email && (
                     <Text className="mt-1 text-xs text-red-500">
@@ -255,6 +261,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
                   value={value}
                   onChangeText={onChange}
                   autoCapitalize="characters"
+                  blurOnSubmit={false}
                 />
                 {errors.businessRegistrationNumber && (
                   <Text className="mt-1 text-xs text-red-500">
@@ -278,6 +285,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
                   value={value}
                   onChangeText={onChange}
                   secureTextEntry={!showPassword}
+                  blurOnSubmit={false}
                 />
                 <TouchableOpacity
                   onPress={() => setShowPassword(!showPassword)}
@@ -311,6 +319,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
                   value={value}
                   onChangeText={onChange}
                   secureTextEntry={!showConfirmPassword}
+                  blurOnSubmit={false}
                 />
                 <TouchableOpacity
                   onPress={() => setShowConfirmPassword(!showConfirmPassword)}
@@ -333,7 +342,10 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
 
           {/* Continue Button */}
           <TouchableOpacity
-            onPress={handleSubmit(handleFormSubmit)}
+            onPress={() => {
+              Keyboard.dismiss();
+              handleSubmit(handleFormSubmit)();
+            }}
             disabled={loading || isSubmitting}
             className={`rounded-lg py-3 ${
               loading || isSubmitting

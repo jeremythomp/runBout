@@ -11,6 +11,7 @@ import {
     updateDoc,
     where
 } from "@react-native-firebase/firestore";
+import { createNotification } from "./NotificationsService";
 
 export interface Friend {
   id: string;
@@ -114,6 +115,30 @@ export class FriendsService {
       await updateDoc(userDocRef, {
         friends: arrayUnion(friendUserId)
       });
+
+      // Get current user's name for the notification
+      const currentUserDocRef = doc(this.db, "users", currentUser.uid);
+      const currentUserDoc = await getDoc(currentUserDocRef);
+      const currentUserData = currentUserDoc.exists() ? currentUserDoc.data() : null;
+      
+      const currentUserName = currentUserData
+        ? `${currentUserData.firstName || ''} ${currentUserData.lastName || ''}`.trim() || currentUserData.email || 'Someone'
+        : 'Someone';
+
+      // Create a notification for the friend
+      try {
+        await createNotification(
+          friendUserId,
+          "friend_request",
+          "New Friend Added",
+          `${currentUserName} added you as a friend!`,
+          undefined,
+          currentUser.uid
+        );
+      } catch (notificationError) {
+        // Don't fail the friend add if notification fails
+        console.error("Error creating friend notification:", notificationError);
+      }
 
     } catch (error: any) {
       console.error("Error adding friend:", error);

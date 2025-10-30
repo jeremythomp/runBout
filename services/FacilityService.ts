@@ -1,0 +1,167 @@
+import { collection, getDocs, getFirestore, query, where } from "@react-native-firebase/firestore";
+import { calculateDistance } from "@/utils/distance";
+
+const db = getFirestore();
+
+// Proximity threshold in meters
+const PROXIMITY_THRESHOLD = 100;
+
+export interface Facility {
+  id: string;
+  facilityName: string;
+  facilityType: string;
+  address: string;
+  location: { 
+    latitude: number; 
+    longitude: number; 
+    address: string;
+  };
+  phone: string;
+  description?: string;
+  facilityFeatures?: Array<{ name: string; quantity: number }>;
+  amenities?: Array<{ name: string; isAvailable: boolean; added?: boolean }>;
+  equipment?: Array<{ name: string; quantity: number }>;
+  openingHours?: Record<string, { isOpen: boolean; openTime: string; closeTime: string }>;
+  primaryContact?: string;
+  businessRegistrationNumber?: string;
+}
+
+/**
+ * Fetch all facilities from Firestore
+ */
+export const getAllFacilities = async (): Promise<Facility[]> => {
+  try {
+    const usersRef = collection(db, "users");
+    const facilitiesQuery = query(usersRef, where("isFacility", "==", true));
+    
+    const querySnapshot = await getDocs(facilitiesQuery);
+    
+    const facilities: Facility[] = [];
+    querySnapshot.forEach((doc) => {
+      const data = doc.data();
+      
+      // Ensure the facility has location data
+      if (data.location && data.location.latitude && data.location.longitude) {
+        facilities.push({
+          id: doc.id,
+          facilityName: data.facilityName || "Unknown Facility",
+          facilityType: data.facilityType || "Facility",
+          address: data.address || data.location?.address || "",
+          location: {
+            latitude: data.location.latitude,
+            longitude: data.location.longitude,
+            address: data.location.address || data.address || "",
+          },
+          phone: data.phone || "",
+          description: data.description,
+          facilityFeatures: data.facilityFeatures,
+          amenities: data.amenities,
+          equipment: data.equipment,
+          openingHours: data.openingHours,
+          primaryContact: data.primaryContact,
+          businessRegistrationNumber: data.businessRegistrationNumber,
+        });
+      }
+    });
+    
+    return facilities;
+  } catch (error: any) {
+    // Handle specific Firestore errors
+    if (error?.code === 'firestore/permission-denied') {
+      console.warn("Permission denied when fetching facilities. User may not be authenticated.");
+      return []; // Return empty array instead of throwing
+    }
+    
+    console.error("Error fetching facilities:", error);
+    return []; // Return empty array for any other errors to prevent app crashes
+  }
+};
+
+/**
+ * Get facilities near a specific location
+ * @param latitude - Latitude of the location
+ * @param longitude - Longitude of the location
+ * @param threshold - Distance threshold in meters (default: 100m)
+ * @returns Array of nearby facilities with their distances
+ */
+export const getFacilitiesNearby = async (
+  latitude: number,
+  longitude: number,
+  threshold: number = PROXIMITY_THRESHOLD
+): Promise<Array<Facility & { distance: number }>> => {
+  try {
+    const allFacilities = await getAllFacilities();
+    
+    // If no facilities found, return empty array
+    if (!allFacilities || allFacilities.length === 0) {
+      return [];
+    }
+    
+    const nearbyFacilities = allFacilities
+      .map(facility => {
+        const distance = calculateDistance(
+          latitude,
+          longitude,
+          facility.location.latitude,
+          facility.location.longitude
+        );
+        
+        return { ...facility, distance };
+      })
+      .filter(facility => facility.distance <= threshold)
+      .sort((a, b) => a.distance - b.distance); // Sort by distance, closest first
+    
+    return nearbyFacilities;
+  } catch (error) {
+    console.error("Error getting nearby facilities:", error);
+    return []; // Return empty array instead of throwing
+  }
+};
+
+/**
+ * Find the closest facility to a specific location within threshold
+ * @param latitude - Latitude of the location
+ * @param longitude - Longitude of the location
+ * @param threshold - Distance threshold in meters (default: 100m)
+ * @returns The closest facility with its distance, or null if none within threshold
+ */
+export const findClosestFacility = async (
+  latitude: number,
+  longitude: number,
+  threshold: number = PROXIMITY_THRESHOLD
+): Promise<(Facility & { distance: number }) | null> => {
+  try {
+    const nearbyFacilities = await getFacilitiesNearby(latitude, longitude, threshold);
+    
+    return nearbyFacilities.length > 0 ? nearbyFacilities[0] : null;
+  } catch (error) {
+    console.error("Error finding closest facility:", error);
+    return null;
+  }
+};
+
+/**
+ * FacilityService class for facility-related operations
+ */
+export class FacilityService {
+  async getAllFacilities(): Promise<Facility[]> {
+    return getAllFacilities();
+  }
+
+  async getFacilitiesNearby(
+    latitude: number,
+    longitude: number,
+    threshold?: number
+  ): Promise<Array<Facility & { distance: number }>> {
+    return getFacilitiesNearby(latitude, longitude, threshold);
+  }
+
+  async findClosestFacility(
+    latitude: number,
+    longitude: number,
+    threshold?: number
+  ): Promise<(Facility & { distance: number }) | null> {
+    return findClosestFacility(latitude, longitude, threshold);
+  }
+}
+
