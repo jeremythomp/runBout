@@ -1,4 +1,4 @@
-package com.runbout.firebase
+package com.runBout.firebase
 import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build

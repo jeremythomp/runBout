@@ -8,7 +8,7 @@
     "scheme": "runbout",
     "splash": {
       "image": "./assets/images/bg.jpg",
-      "resizeMode": "contain",
+      "resizeMode": "cover",
       "backgroundColor": "#ffffff"
     },
     "userInterfaceStyle": "automatic",
