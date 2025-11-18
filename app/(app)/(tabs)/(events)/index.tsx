@@ -267,12 +267,14 @@ const Events = () => {
             itemVisiblePercentThreshold: 50,
           }}
           renderItem={({ item, index }) => (
-            <EventCardMain 
-              event={item} 
-              size="small" 
-              index={index} 
-              onPress={() => handleEventPress(item)}
-            />
+            <View style={{ width: 220 }}>
+              <EventCardMain 
+                event={item} 
+                size="small" 
+                index={index} 
+                onPress={() => handleEventPress(item)}
+              />
+            </View>
           )}
           ListEmptyComponent={
             <Text className="px-2 py-4 text-gray-500">

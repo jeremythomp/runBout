@@ -2,16 +2,23 @@ import AddFriendModal from "@/components/AddFriendModal";
 import Avatar from "@/components/Avatar";
 import EventCardMain from "@/components/EventCardMain";
 import EventDetailsModal from "@/components/EventDetailsModal";
+import FacilityProfileSection from "@/components/FacilityProfileSection";
+import AmenitiesEditModal from "@/components/modals/AmenitiesEditModal";
+import BasicInfoEditModal from "@/components/modals/BasicInfoEditModal";
+import ContactInfoEditModal from "@/components/modals/ContactInfoEditModal";
+import EquipmentEditModal from "@/components/modals/EquipmentEditModal";
+import OpeningHoursEditModal from "@/components/modals/OpeningHoursEditModal";
 import { useNotifications } from "@/hooks/useNotifications";
 import { Event, getAllUserEvents } from "@/services/EventService";
 import { Friend, FriendsService } from "@/services/FriendsService";
+import { useCurrentUser, useIsFacility, useUserStore } from "@/stores/userStore";
 import { getUiIcon } from "@/utils/icons";
 import { getUserMemberSince } from "@/utils/userHelpers";
 import { Ionicons } from "@expo/vector-icons";
 import { getAuth } from "@react-native-firebase/auth";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { FlatList, Image, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const MONTHS = [
@@ -21,6 +28,9 @@ const MONTHS = [
 
 export default function ProfileScreen() {
   const { openNotifications } = useNotifications();
+  const isFacility = useIsFacility();
+  const currentUser = useCurrentUser();
+  
   const [fullName, setFullName] = useState<string>("");
   const [memberSince, setMemberSince] = useState<string>("");
   const [friends, setFriends] = useState<Friend[]>([]);
@@ -32,8 +42,26 @@ export default function ProfileScreen() {
   const [isMonthDropdownOpen, setIsMonthDropdownOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
+  const [currentEventPage, setCurrentEventPage] = useState(0);
+  
+  // Facility-specific modal states
+  const [basicInfoModalVisible, setBasicInfoModalVisible] = useState(false);
+  const [contactInfoModalVisible, setContactInfoModalVisible] = useState(false);
+  const [openingHoursModalVisible, setOpeningHoursModalVisible] = useState(false);
+  const [amenitiesModalVisible, setAmenitiesModalVisible] = useState(false);
+  const [equipmentModalVisible, setEquipmentModalVisible] = useState(false);
+  
+  // Facility sections expanded states
+  const [basicInfoExpanded, setBasicInfoExpanded] = useState(false);
+  const [contactInfoExpanded, setContactInfoExpanded] = useState(false);
+  const [openingHoursExpanded, setOpeningHoursExpanded] = useState(false);
+  const [amenitiesExpanded, setAmenitiesExpanded] = useState(false);
+  const [equipmentExpanded, setEquipmentExpanded] = useState(false);
 
   const friendsService = useMemo(() => new FriendsService(), []);
+  
+  // Import loadCurrentUser from store
+  const loadCurrentUser = useUserStore(state => state.loadCurrentUser);
 
   const loadFriends = useCallback(async () => {
     try {
@@ -67,10 +95,13 @@ export default function ProfileScreen() {
     // Get member since date using helper function
     setMemberSince(getUserMemberSince(user));
 
+    // Load current user data from store (to get isFacility and other fields)
+    loadCurrentUser();
+    
     // Load friends data and user events
     loadFriends();
     loadUserEvents();
-  }, [loadFriends, loadUserEvents]);
+  }, [loadFriends, loadUserEvents, loadCurrentUser]);
 
   const handleAddFriend = () => {
     setIsAddFriendModalVisible(true);
@@ -117,6 +148,11 @@ export default function ProfileScreen() {
     });
   }, [userEvents, selectedMonth]);
 
+  // Reset pagination when month changes
+  useEffect(() => {
+    setCurrentEventPage(0);
+  }, [selectedMonth]);
+
   const renderFriendAvatar = (friend: Friend, index: number) => {
     const colors = [
       "#00B0FF",
@@ -141,6 +177,225 @@ export default function ProfileScreen() {
     );
   };
 
+  // Render facility profile
+  const renderFacilityProfile = () => (
+    <SafeAreaView className="flex-1 bg-[#EBEFF2]">
+      <View className="flex-row items-center justify-between px-4">
+        <Text className="mb-4 text-2xl font-bold">Profile</Text>
+        <TouchableOpacity onPress={() => router.back()}>
+          <Ionicons name="close" size={24} color="black" />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView className="flex-1 p-4">
+        {/* Large Avatar */}
+        <View className="mb-6 items-center">
+          <Avatar size={176} textSize={48} />
+
+          <View className="mt-4 flex-row items-center justify-center gap-x-2">
+            {/* Facility Name */}
+            <Text className="text-2xl font-semibold text-gray-800">
+              {currentUser?.facilityName || fullName}
+            </Text>
+          </View>
+
+          {/* Member Since */}
+          <Text className="text-sm text-gray-500">{memberSince}</Text>
+        </View>
+
+        {/* Profile Sections */}
+        <View className="space-y-1">
+          {/* Basic Info Section */}
+          <FacilityProfileSection
+            title="Basic Info"
+            isExpanded={basicInfoExpanded}
+            onToggle={() => setBasicInfoExpanded(!basicInfoExpanded)}
+            onEdit={() => setBasicInfoModalVisible(true)}
+          >
+            <View className="space-y-3">
+              <View>
+                <Text className="text-xs font-bold text-gray-700">Facility Name</Text>
+                <Text className="mt-1 text-sm text-gray-800">
+                  {currentUser?.facilityName || "Not set"}
+                </Text>
+              </View>
+              <View>
+                <Text className="text-xs font-bold text-gray-700">Facility Type</Text>
+                <Text className="mt-1 text-sm text-gray-800">
+                  {currentUser?.facilityType || "Not set"}
+                </Text>
+              </View>
+              <View>
+                <Text className="text-xs font-bold text-gray-700">Description</Text>
+                <Text className="mt-1 text-sm text-gray-800">
+                  {currentUser?.description || "No description provided"}
+                </Text>
+              </View>
+            </View>
+          </FacilityProfileSection>
+
+          {/* Contact Info Section */}
+          <FacilityProfileSection
+            title="Contact Info"
+            isExpanded={contactInfoExpanded}
+            onToggle={() => setContactInfoExpanded(!contactInfoExpanded)}
+            onEdit={() => setContactInfoModalVisible(true)}
+          >
+            <View className="space-y-3">
+              <View>
+                <Text className="text-xs font-bold text-gray-700">Contact Person</Text>
+                <Text className="mt-1 text-sm text-gray-800">
+                  {currentUser?.primaryContact || "Not set"}
+                </Text>
+              </View>
+              <View>
+                <Text className="text-xs font-bold text-gray-700">Phone</Text>
+                <Text className="mt-1 text-sm text-gray-800">
+                  {currentUser?.phone || "Not set"}
+                </Text>
+              </View>
+              <View>
+                <Text className="text-xs font-bold text-gray-700">Email</Text>
+                <Text className="mt-1 text-sm text-gray-800">
+                  {currentUser?.email || "Not set"}
+                </Text>
+              </View>
+            </View>
+          </FacilityProfileSection>
+
+          {/* Opening Hours Section */}
+          <FacilityProfileSection
+            title="Opening Hours"
+            isExpanded={openingHoursExpanded}
+            onToggle={() => setOpeningHoursExpanded(!openingHoursExpanded)}
+            onEdit={() => setOpeningHoursModalVisible(true)}
+          >
+            <View className="space-y-2">
+              {currentUser?.openingHours && Object.keys(currentUser.openingHours).length > 0 ? (
+                Object.entries(currentUser.openingHours).map(([day, schedule]: [string, any]) => (
+                  <View key={day} className="flex-row justify-between py-2">
+                    <Text className="text-sm font-medium text-gray-700">{day}</Text>
+                    <Text className="text-sm text-gray-600">
+                      {schedule.isOpen
+                        ? `${schedule.openTime} - ${schedule.closeTime}`
+                        : "Closed"}
+                    </Text>
+                  </View>
+                ))
+              ) : (
+                <Text className="text-sm text-gray-500">No hours set</Text>
+              )}
+            </View>
+          </FacilityProfileSection>
+
+          {/* Amenities Section */}
+          <FacilityProfileSection
+            title="Amenities"
+            isExpanded={amenitiesExpanded}
+            onToggle={() => setAmenitiesExpanded(!amenitiesExpanded)}
+            onEdit={() => setAmenitiesModalVisible(true)}
+          >
+            <View className="space-y-2">
+              {currentUser?.amenities && currentUser.amenities.length > 0 ? (
+                currentUser.amenities.map((amenity, index) => (
+                  <View key={index} className="flex-row items-center py-1">
+                    <View className="mr-2 h-2 w-2 rounded-full bg-[#00B0FF]" />
+                    <Text className="text-sm text-gray-800">{amenity}</Text>
+                  </View>
+                ))
+              ) : (
+                <Text className="text-sm text-gray-500">No amenities added</Text>
+              )}
+            </View>
+          </FacilityProfileSection>
+
+          {/* Equipment Rentals Section */}
+          <FacilityProfileSection
+            title="Equipment Rentals & Costs"
+            isExpanded={equipmentExpanded}
+            onToggle={() => setEquipmentExpanded(!equipmentExpanded)}
+            onEdit={() => setEquipmentModalVisible(true)}
+          >
+            <View className="space-y-3">
+              {currentUser?.equipment && currentUser.equipment.length > 0 ? (
+                currentUser.equipment.map((item, index) => (
+                  <View
+                    key={index}
+                    className="flex-row items-center justify-between rounded-lg border border-gray-200 bg-white p-3"
+                  >
+                    <View className="flex-1">
+                      <Text className="text-sm font-medium text-gray-800">{item.name}</Text>
+                      <Text className="mt-1 text-xs text-gray-600">Qty: {item.quantity}</Text>
+                    </View>
+                    <View className="items-end">
+                      <Text className="text-base font-bold text-gray-800">${item.cost}</Text>
+                      <View
+                        className={`mt-1 rounded-full px-2 py-1 ${
+                          item.available ? "bg-green-100" : "bg-red-100"
+                        }`}
+                      >
+                        <Text
+                          className={`text-xs font-semibold ${
+                            item.available ? "text-green-700" : "text-red-700"
+                          }`}
+                        >
+                          {item.available ? "Available" : "Unavailable"}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                ))
+              ) : (
+                <Text className="text-sm text-gray-500">No equipment added</Text>
+              )}
+            </View>
+          </FacilityProfileSection>
+        </View>
+      </ScrollView>
+
+      {/* Modals */}
+      <BasicInfoEditModal
+        visible={basicInfoModalVisible}
+        onClose={() => setBasicInfoModalVisible(false)}
+        initialData={{
+          facilityName: currentUser?.facilityName || "",
+          facilityType: currentUser?.facilityType || "",
+          description: currentUser?.description || "",
+        }}
+      />
+      <ContactInfoEditModal
+        visible={contactInfoModalVisible}
+        onClose={() => setContactInfoModalVisible(false)}
+        initialData={{
+          primaryContact: currentUser?.primaryContact || "",
+          phone: currentUser?.phone || "",
+          email: currentUser?.email || "",
+        }}
+      />
+      <OpeningHoursEditModal
+        visible={openingHoursModalVisible}
+        onClose={() => setOpeningHoursModalVisible(false)}
+        initialData={currentUser?.openingHours}
+      />
+      <AmenitiesEditModal
+        visible={amenitiesModalVisible}
+        onClose={() => setAmenitiesModalVisible(false)}
+        initialData={currentUser?.amenities}
+      />
+      <EquipmentEditModal
+        visible={equipmentModalVisible}
+        onClose={() => setEquipmentModalVisible(false)}
+        initialData={currentUser?.equipment}
+      />
+    </SafeAreaView>
+  );
+
+  // Render based on user type
+  if (isFacility) {
+    return renderFacilityProfile();
+  }
+
+  // Individual user profile (original)
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]">
       <View className="flex-row items-center justify-between px-4">
@@ -273,85 +528,136 @@ export default function ProfileScreen() {
               </Text>
             </View>
             
-            {/* Month Dropdown Filter *r/}
+            {/* Month Dropdown Filter */}
             <View className="px-4 py-3">
               <TouchableOpacity
                 onPress={() => setIsMonthDropdownOpen(!isMonthDropdownOpen)}
-                className="flex-row items-center justify-between px-4 py-3"
+                className="flex-row items-center px-4 py-1"
               >
-                <View className="flex-row items-center">
-                  <Text className="mr-2 text-sm font-medium text-gray-800">
-                    {selectedMonth}
-                  </Text>
-                  <Image
-                    source={require("@/assets/images/icons/sports/Runbout_Icons__Home.png")}
-                    className="h-4 w-4 rotate-90"
-                    resizeMode="contain"
-                    style={{ tintColor: "#666" }}
-                  />
-                </View>
-               
+                <Text 
+                  className="mr-1.5 text-[10px] font-bold"
+                  style={{ 
+                    color: '#626670',
+                    letterSpacing: 0.8  // 8% of 10px
+                  }}
+                >
+                  {selectedMonth}
+                </Text>
+                <Ionicons 
+                  name="chevron-down" 
+                  size={9} 
+                  color="#626670"
+                />
               </TouchableOpacity>
-              
-              {isMonthDropdownOpen && (
-                <View className="absolute left-4 right-4 top-16 z-50 rounded-lg border border-gray-200 bg-white shadow-lg">
-                  <ScrollView 
-                    className="max-h-48"
-                    showsVerticalScrollIndicator={true}
-                    nestedScrollEnabled={true}
-                  >
-                    {MONTHS.map((month, index) => (
-                      <TouchableOpacity
-                        key={month}
-                        onPress={() => {
-                          setSelectedMonth(month);
-                          setIsMonthDropdownOpen(false);
-                        }}
-                        className={`px-4 py-3 ${
-                          selectedMonth === month ? "bg-gray-50" : ""
-                        } ${index < MONTHS.length - 1 ? "border-b border-gray-100" : ""}`}
-                      >
-                        <Text
-                          className={`text-sm ${
-                            selectedMonth === month
-                              ? "font-semibold text-gray-900"
-                              : "font-medium text-gray-700"
-                          }`}
-                        >
-                          {month}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
             </View>
 
-            {/* Events List */}
-            <View className="px-4">
+            {/* Month Dropdown Modal */}
+            <Modal
+              visible={isMonthDropdownOpen}
+              transparent={true}
+              animationType="fade"
+              onRequestClose={() => setIsMonthDropdownOpen(false)}
+            >
+              <TouchableOpacity 
+                style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }}
+                activeOpacity={1}
+                onPress={() => setIsMonthDropdownOpen(false)}
+              >
+                <View className="flex-1 items-center justify-center px-4">
+                  <TouchableOpacity 
+                    activeOpacity={1}
+                    className="w-full max-w-xs rounded-lg border border-gray-200 bg-white shadow-lg"
+                    style={{ maxHeight: 400 }}
+                  >
+                    <ScrollView 
+                      showsVerticalScrollIndicator={true}
+                      bounces={false}
+                    >
+                      {MONTHS.map((month, index) => (
+                        <TouchableOpacity
+                          key={month}
+                          onPress={() => {
+                            setSelectedMonth(month);
+                            setIsMonthDropdownOpen(false);
+                          }}
+                          className={`px-4 py-3 ${
+                            selectedMonth === month ? "bg-gray-50" : ""
+                          } ${index < MONTHS.length - 1 ? "border-b border-gray-100" : ""}`}
+                        >
+                          <Text
+                            className={`text-[10px] ${
+                              selectedMonth === month
+                                ? "font-bold text-gray-900"
+                                : "font-semibold text-gray-700"
+                            }`}
+                            style={{ 
+                              letterSpacing: selectedMonth === month ? 0.8 : 0.5
+                            }}
+                          >
+                            {month}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </TouchableOpacity>
+                </View>
+              </TouchableOpacity>
+            </Modal>
+
+            {/* Events List - Horizontal Scroll */}
+            <View>
               {eventsLoading ? (
                 <View className="py-8">
                   <Text className="text-center text-gray-500">Loading activities...</Text>
                 </View>
               ) : filteredEvents.length > 0 ? (
-                <FlatList
-                  data={filteredEvents}
-                  keyExtractor={(item) => item.id}
-                  showsVerticalScrollIndicator={false}
-                  scrollEnabled={false}
-                  ItemSeparatorComponent={() => <View className="h-4" />}
-                  renderItem={({ item, index }) => (
-                    <EventCardMain 
-                      event={item} 
-                      size="long"
-                      onPress={() => handleEventPress(item)} 
-                      borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                      iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                    />
+                <View>
+                  <FlatList
+                    data={filteredEvents}
+                    keyExtractor={(item) => item.id}
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    pagingEnabled
+                    snapToInterval={231}
+                    decelerationRate="fast"
+                    contentContainerStyle={{ paddingHorizontal: 16 }}
+                    ItemSeparatorComponent={() => <View style={{ width: 11 }} />}
+                    onScroll={(event) => {
+                      const pageIndex = Math.round(
+                        event.nativeEvent.contentOffset.x / 231
+                      );
+                      setCurrentEventPage(pageIndex);
+                    }}
+                    scrollEventThrottle={16}
+                    renderItem={({ item, index }) => (
+                      <EventCardMain 
+                        event={item} 
+                        size="small"
+                        index={index}
+                        onPress={() => handleEventPress(item)} 
+                      />
+                    )}
+                  />
+                  
+                  {/* Pagination Dots */}
+                  {filteredEvents.length > 1 && (
+                    <View className="mt-4 flex-row items-center justify-center" style={{ gap: 7 }}>
+                      {filteredEvents.map((_, index) => (
+                        <View
+                          key={index}
+                          className="rounded-full"
+                          style={{
+                            width: 7,
+                            height: 7,
+                            backgroundColor: currentEventPage === index ? '#626670' : '#9D9D9D',
+                          }}
+                        />
+                      ))}
+                    </View>
                   )}
-                />
+                </View>
               ) : (
-                <View className="py-8">
+                <View className="py-8 px-4">
                   <Text className="text-center text-gray-500">
                     No activities found for {selectedMonth}
                   </Text>

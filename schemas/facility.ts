@@ -1,0 +1,101 @@
+import { z } from "zod";
+
+// Facility Basic Info
+export interface FacilityBasicInfo {
+  facilityName: string;
+  facilityType: string;
+  description?: string;
+}
+
+// Facility Contact Info
+export interface FacilityContactInfo {
+  primaryContact: string;
+  phone: string;
+  email: string;
+}
+
+// Opening Hours (day schedule)
+export interface DaySchedule {
+  isOpen: boolean;
+  openTime: string;
+  closeTime: string;
+}
+
+export interface OpeningHoursData {
+  [day: string]: DaySchedule;
+}
+
+// Equipment Rental
+export interface EquipmentRental {
+  name: string;
+  cost: number;
+  quantity: number;
+  available: boolean;
+}
+
+// Facility Amenity
+export interface FacilityAmenity {
+  name: string;
+  added: boolean;
+}
+
+// Facility Feature (from onboarding)
+export interface FacilityFeature {
+  name: string;
+  quantity: number;
+}
+
+// Zod schemas for validation
+export const facilityBasicInfoSchema = z.object({
+  facilityName: z.string().min(1, "Facility name is required"),
+  facilityType: z.string().min(1, "Facility type is required"),
+  description: z.string().optional(),
+});
+
+export const facilityContactInfoSchema = z.object({
+  primaryContact: z.string().min(1, "Primary contact is required"),
+  phone: z.string().min(1, "Phone number is required"),
+  email: z.string().email("Valid email is required"),
+});
+
+export const dayScheduleSchema = z.object({
+  isOpen: z.boolean(),
+  openTime: z.string(),
+  closeTime: z.string(),
+});
+
+export const openingHoursSchema = z.object({
+  Monday: dayScheduleSchema,
+  Tuesday: dayScheduleSchema,
+  Wednesday: dayScheduleSchema,
+  Thursday: dayScheduleSchema,
+  Friday: dayScheduleSchema,
+  Saturday: dayScheduleSchema,
+  Sunday: dayScheduleSchema,
+});
+
+export const equipmentRentalSchema = z.object({
+  name: z.string().min(1, "Equipment name is required"),
+  cost: z.number().min(0, "Cost must be 0 or greater"),
+  quantity: z.number().min(0, "Quantity must be 0 or greater"),
+  available: z.boolean().default(true),
+});
+
+export const amenitySchema = z.object({
+  name: z.string().min(1, "Amenity name is required"),
+  added: z.boolean().default(false),
+});
+
+export const facilityFeatureSchema = z.object({
+  name: z.string().min(1, "Feature name is required"),
+  quantity: z.number().min(0, "Quantity must be 0 or greater"),
+});
+
+// Type exports
+export type FacilityBasicInfoFormData = z.infer<typeof facilityBasicInfoSchema>;
+export type FacilityContactInfoFormData = z.infer<typeof facilityContactInfoSchema>;
+export type OpeningHoursFormData = z.infer<typeof openingHoursSchema>;
+export type EquipmentRentalFormData = z.infer<typeof equipmentRentalSchema>;
+export type AmenityFormData = z.infer<typeof amenitySchema>;
+export type FacilityFeatureFormData = z.infer<typeof facilityFeatureSchema>;
+

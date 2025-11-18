@@ -1,7 +1,6 @@
 import { Event } from "@/services/EventService";
 import { SPORTS_ICONS, SportId } from "@/utils/icons";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
-import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
 import { Image, Text, TouchableOpacity, View } from "react-native";
 
@@ -129,14 +128,13 @@ const EventCardGradient: React.FC<EventCardGradientProps> = ({
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.8}>
       <View className="h-[180px] w-full overflow-hidden rounded-[10px]">
-        <LinearGradient
-          colors={["#161616", "#00CCE7"]}
-          start={{ x: 0, y: 1 }}
-          end={{ x: 0, y: 0 }}
-          locations={[0.84, 1.0]}
-          className="h-full w-full"
-        >
-          <View className="relative h-full w-full p-4">
+        {/* Gradient Background Image */}
+        <Image
+          source={require("@/assets/images/gradient.png")}
+          className="absolute h-full w-full"
+          resizeMode="cover"
+        />
+        <View className="relative h-full w-full p-4">
             {/* Sport Icon */}
             <Image
               source={getSportIcon(event.type)}
@@ -219,7 +217,6 @@ const EventCardGradient: React.FC<EventCardGradientProps> = ({
               </View>
             )}
           </View>
-        </LinearGradient>
       </View>
     </TouchableOpacity>
   );

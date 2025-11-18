@@ -1,8 +1,9 @@
-import { Event, toggleEventLike } from "@/services/EventService";
+import { Event } from "@/services/EventService";
+import { useToggleEventLike, useIsEventLiked } from "@/stores/eventStore";
 import { SPORTS_ICONS, SportId } from "@/utils/icons";
 import { getAuth } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Image, Text, TouchableOpacity, View } from "react-native";
 
 interface EventCardMainProps {
@@ -12,6 +13,7 @@ interface EventCardMainProps {
   borderColor?: string;
   iconColor?: string;
   onPress?: () => void;
+  showSpacesLeft?: boolean;
 }
 
 interface ParticipantUser {
@@ -27,23 +29,48 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
   borderColor,
   iconColor,
   onPress,
+  showSpacesLeft = false,
 }) => {
   const [participants, setParticipants] = useState<ParticipantUser[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isLiked, setIsLiked] = useState(false);
   const [isTogglingLike, setIsTogglingLike] = useState(false);
-
-  // Check if event is liked by current user
-  useEffect(() => {
+  
+  // Use global store for like state (fallback to event.likedBy if not in store)
+  const toggleEventLike = useToggleEventLike();
+  const storeIsLiked = useIsEventLiked(event.id);
+  
+  // Check store first, fallback to event prop's likedBy for events not yet in store
+  const isLiked = useMemo(() => {
+    // Store value is authoritative - if event is in store, use store value
+    // But we need to check if store returned false because event isn't in store
+    // or because it's actually not liked
+    
     const auth = getAuth();
     const user = auth.currentUser;
-    if (user && event.likedBy) {
-      setIsLiked(event.likedBy.includes(user.uid));
-    }
-  }, [event.likedBy]);
+    
+    if (!user) return false;
+    
+    // If event is in store, use store value (storeIsLiked will be true/false)
+    // If event is NOT in store, check the event prop's likedBy
+    // We can determine this by checking if event exists in store arrays
+    // For now, if storeIsLiked is explicitly false and event has likedBy,
+    // we'll check the event prop as a fallback
+    const eventIsLikedFromProp = event.likedBy?.includes(user.uid) || false;
+    
+    // Store value takes precedence, but if store doesn't have the event,
+    // we'll use the prop value. After toggling, the store will have the updated value.
+    // For now, we'll trust the store if it has the event, otherwise use prop.
+    return storeIsLiked !== undefined ? storeIsLiked : eventIsLikedFromProp;
+  }, [storeIsLiked, event.likedBy]);
 
-  // Fetch participant user data
+  // Fetch participant user data - only for large size cards that show avatars
   useEffect(() => {
+    // Only fetch participants for large size cards
+    if (size !== "large") {
+      setLoading(false);
+      return;
+    }
+
     const fetchParticipants = async () => {
       if (!event.participants || event.participants.length === 0) {
         setLoading(false);
@@ -82,7 +109,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
     };
 
     fetchParticipants();
-  }, [event.participants]);
+  }, [event.participants, size]);
 
   // Get user initials for avatar
   const getUserInitials = (user: ParticipantUser): string => {
@@ -123,50 +150,41 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
     return colors[Math.abs(hash) % colors.length];
   };
 
-  // Format date
-  const eventDate = new Date(event.startsAt);
-  const month = eventDate
-    .toLocaleDateString("en-US", { month: "short" })
-    .toUpperCase();
-  const day = eventDate.getDate().toString().padStart(2, "0");
+  // Memoize date/time formatting
+  const { month, day, time } = useMemo(() => {
+    const eventDate = new Date(event.startsAt);
+    return {
+      month: eventDate.toLocaleDateString("en-US", { month: "short" }).toUpperCase(),
+      day: eventDate.getDate().toString().padStart(2, "0"),
+      time: eventDate.toLocaleTimeString("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }),
+    };
+  }, [event.startsAt]);
 
-  // Format time
-  const time = eventDate.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-
-  // Get the sport icon based on event type
-  const getSportIcon = (eventType: string) => {
-    // Convert event type to sport ID format (lowercase, hyphenated)
-    const sportId = eventType.toLowerCase().replace(/\s+/g, "-") as SportId;
-
-    // Check if the sport icon exists, fallback to basketball if not found
-    if (SPORTS_ICONS[sportId]) {
-      return SPORTS_ICONS[sportId];
-    }
-
-    // Fallback to basketball icon if sport not found
-    return SPORTS_ICONS.basketball;
-  };
+  // Memoize sport icon
+  const sportIcon = useMemo(() => {
+    const sportId = event.type.toLowerCase().replace(/\s+/g, "-") as SportId;
+    return SPORTS_ICONS[sportId] || SPORTS_ICONS.basketball;
+  }, [event.type]);
 
   if (size === "small") {
     const backgroundColor = index % 2 === 0 ? "#51F582" : "#53E8F9";
     return (
-      <TouchableOpacity onPress={onPress} activeOpacity={0.8}>
+      <TouchableOpacity onPress={onPress} activeOpacity={0.8} style={{ width: '100%' }}>
         <View
           className="rounded-[10px] p-2.5"
           style={{ 
             backgroundColor,
-            width: 220,
-            height: 102,
+            height: 86,
           }}
         >
           {/* Top row: Sport icon (left) and Date (right) */}
           <View className="flex-row items-center justify-between mb-1">
             <Image
-              source={getSportIcon(event.type)}
+              source={sportIcon}
               className="h-5 w-5"
               resizeMode="contain"
               style={{ tintColor: "#000000" }}
@@ -211,26 +229,32 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
     const defaultBorderColor = "#00B0FF";
     const defaultIconColor = "#00B0FF";
     
-    const handleLikePress = async () => {
+    // Check if event is past
+    const isPastEvent = useMemo(() => {
+      const now = new Date();
+      const eventDate = new Date(event.startsAt);
+      return eventDate < now;
+    }, [event.startsAt]);
+    
+    const handleLikePress = useCallback(async () => {
       if (isTogglingLike) return; // Prevent double taps
       
       setIsTogglingLike(true);
       try {
-        const newLikedState = await toggleEventLike(event.id);
-        setIsLiked(newLikedState);
+        // Use global store's toggle function which handles state updates
+        await toggleEventLike(event.id);
       } catch (error) {
         console.error("Error toggling like:", error);
-        // Revert optimistic update on error
-        setIsLiked(!isLiked);
+        // Error is already handled in the store (reverts optimistic update)
       } finally {
         setIsTogglingLike(false);
       }
-    };
+    }, [event.id, isTogglingLike, toggleEventLike]);
 
-    const handlePollPress = () => {
+    const handlePollPress = useCallback(() => {
       // TODO: Implement poll functionality
       console.log("Poll pressed for event:", event.id);
-    };
+    }, [event.id]);
     
     return (
       <View className="mr-4 flex-row">
@@ -242,7 +266,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
             {/* Top Section - Sport Icon and Date */}
             <View className="flex-row items-center justify-between">
               <Image
-                source={getSportIcon(event.type)}
+                source={sportIcon}
                 className="h-8 w-8"
                 resizeMode="contain"
                 style={{ tintColor: iconColor || defaultIconColor }}
@@ -291,62 +315,76 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
               </View>
               </View>
 
-              {/* Participants */}
+              {/* Participants or Spaces Left */}
               <View className="mt-2">
-                {loading ? (
-                  <Text className="text-xs text-gray-500">...</Text>
-                ) : !event.participants || participants.length === 0 ? (
-                  <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
-                    <Text className="text-sm font-bold text-black">0</Text>
-                  </View>
-                ) : (
+                {showSpacesLeft && event.maxParticipants !== undefined && event.maxParticipants !== null ? (
+                  // Show Spaces Left when showSpacesLeft is true
                   <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
                     <Text className="text-sm font-bold text-black">
-                      +{event.participants.length}
+                      {Math.max(0, event.maxParticipants - (event.participants?.length || 0))}
                     </Text>
                   </View>
+                ) : (
+                  // Show Participants when showSpacesLeft is false or not applicable
+                  <>
+                    {loading ? (
+                      <Text className="text-xs text-gray-500">...</Text>
+                    ) : !event.participants || participants.length === 0 ? (
+                      <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
+                        <Text className="text-sm font-bold text-black">0</Text>
+                      </View>
+                    ) : (
+                      <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
+                        <Text className="text-sm font-bold text-black">
+                          +{event.participants.length}
+                        </Text>
+                      </View>
+                    )}
+                  </>
                 )}
               </View>
             </View>
           </View>
         </TouchableOpacity>
 
-        {/* Like and Poll Icons */}
-        <View className="ml-3 justify-center" style={{ gap: 12 }}>
-          {/* Like Icon (Toggle) */}
-          <TouchableOpacity
-            onPress={handleLikePress}
-            activeOpacity={0.7}
-            className="items-center justify-center"
-          >
-            <Image
-              source={require("@/assets/images/icons/sports/Runbout_Icons__Like.png")}
-              resizeMode="contain"
-              style={{
-                width: 22,
-                height: 22,
-                tintColor: isLiked ? (iconColor || defaultIconColor) : "#626670",
-              }}
-            />
-          </TouchableOpacity>
+        {/* Like and Poll Icons - Only show for past events */}
+        {isPastEvent && (
+          <View className="ml-3 justify-center" style={{ gap: 12 }}>
+            {/* Like Icon (Toggle) */}
+            <TouchableOpacity
+              onPress={handleLikePress}
+              activeOpacity={0.7}
+              className="items-center justify-center"
+            >
+              <Image
+                source={require("@/assets/images/icons/sports/Runbout_Icons__Like.png")}
+                resizeMode="contain"
+                style={{
+                  width: 22,
+                  height: 22,
+                  tintColor: isLiked ? (iconColor || defaultIconColor) : "#626670",
+                }}
+              />
+            </TouchableOpacity>
 
-          {/* Poll Icon (Button) */}
-          <TouchableOpacity
-            onPress={handlePollPress}
-            activeOpacity={0.7}
-            className="items-center justify-center"
-          >
-            <Image
-              source={require("@/assets/images/icons/sports/Runbout_Icons__Poll.png")}
-              resizeMode="contain"
-              style={{
-                width: 22,
-                height: 20,
-                tintColor: "#626670",
-              }}
-            />
-          </TouchableOpacity>
-        </View>
+            {/* Poll Icon (Button) */}
+            <TouchableOpacity
+              onPress={handlePollPress}
+              activeOpacity={0.7}
+              className="items-center justify-center"
+            >
+              <Image
+                source={require("@/assets/images/icons/sports/Runbout_Icons__Poll.png")}
+                resizeMode="contain"
+                style={{
+                  width: 22,
+                  height: 20,
+                  tintColor: iconColor || defaultIconColor,
+                }}
+              />
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     );
   }
@@ -357,7 +395,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
       <View className="mr-4 h-[180] w-[332] rounded-xl border-2 border-[#00B0FF] bg-white p-4">
       <View className="flex-row items-center justify-between">
         <Image
-          source={getSportIcon(event.type)}
+          source={sportIcon}
           className="h-8 w-8"
           resizeMode="contain"
           style={{ tintColor: "#00B0FF" }}
@@ -431,4 +469,24 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
   );
 };
 
-export default EventCardMain;
+// Memoize the component to prevent unnecessary re-renders
+// Returns true if props are equal (no re-render needed), false if different (re-render needed)
+export default React.memo(EventCardMain, (prevProps, nextProps) => {
+  // Check if props are equal - return true if equal (skip re-render)
+  const prevEvent = prevProps.event;
+  const nextEvent = nextProps.event;
+  
+  return (
+    prevEvent.id === nextEvent.id &&
+    prevEvent.name === nextEvent.name &&
+    prevEvent.startsAt === nextEvent.startsAt &&
+    prevEvent.participants?.length === nextEvent.participants?.length &&
+    prevEvent.likedBy?.length === nextEvent.likedBy?.length &&
+    prevProps.size === nextProps.size &&
+    prevProps.index === nextProps.index &&
+    prevProps.borderColor === nextProps.borderColor &&
+    prevProps.iconColor === nextProps.iconColor &&
+    prevProps.showSpacesLeft === nextProps.showSpacesLeft &&
+    prevProps.onPress === nextProps.onPress
+  );
+});

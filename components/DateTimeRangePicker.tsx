@@ -1,6 +1,6 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
 import React, { useState } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { Modal, Platform, Text, TouchableOpacity, View } from "react-native";
 
 interface DateTimeRangePickerProps {
   startValue: Date;
@@ -13,6 +13,9 @@ interface DateTimeRangePickerProps {
   endLabel?: string;
 }
 
+type PickerType = "start" | "end" | null;
+type PickerStep = "date" | "time";
+
 const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
   startValue,
   endValue,
@@ -23,6 +26,14 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
   startLabel = "Starts",
   endLabel = "Ends",
 }) => {
+  // iOS state management
+  const [showModal, setShowModal] = useState(false);
+  const [currentPickerType, setCurrentPickerType] = useState<PickerType>(null);
+  const [currentStep, setCurrentStep] = useState<PickerStep>("date");
+  const [tempDate, setTempDate] = useState<Date>(new Date());
+  const [tempTime, setTempTime] = useState<Date>(new Date());
+
+  // Android state management (keep existing behavior)
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showStartTimePicker, setShowStartTimePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
@@ -42,6 +53,74 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
     return `${dateStr}  ${timeStr}`;
   };
 
+  // iOS handlers
+  const handleStartDateTimePress = () => {
+    if (Platform.OS === "ios") {
+      setCurrentPickerType("start");
+      setCurrentStep("date");
+      setTempDate(startValue);
+      setTempTime(startValue);
+      setShowModal(true);
+    } else {
+      // Android: use native pickers
+      setShowStartDatePicker(true);
+    }
+  };
+
+  const handleEndDateTimePress = () => {
+    if (Platform.OS === "ios") {
+      setCurrentPickerType("end");
+      setCurrentStep("date");
+      setTempDate(endValue);
+      setTempTime(endValue);
+      setShowModal(true);
+    } else {
+      // Android: use native pickers
+      setShowEndDatePicker(true);
+    }
+  };
+
+  const handleCancel = () => {
+    setShowModal(false);
+    setCurrentPickerType(null);
+    setCurrentStep("date");
+  };
+
+  const handleConfirm = () => {
+    if (currentStep === "date") {
+      // Move to time selection
+      setCurrentStep("time");
+    } else {
+      // Final confirmation - combine date and time
+      const finalDateTime = new Date(tempDate);
+      finalDateTime.setHours(tempTime.getHours(), tempTime.getMinutes(), 0, 0);
+      
+      if (currentPickerType === "start") {
+        onStartChange(finalDateTime);
+      } else if (currentPickerType === "end") {
+        onEndChange(finalDateTime);
+      }
+      
+      // Close modal
+      setShowModal(false);
+      setCurrentPickerType(null);
+      setCurrentStep("date");
+    }
+  };
+
+  const handleDateChange = (event: any, selectedDate?: Date) => {
+    if (selectedDate) {
+      setTempDate(selectedDate);
+    }
+  };
+
+  const handleTimeChange = (event: any, selectedTime?: Date) => {
+    if (selectedTime) {
+      setTempTime(selectedTime);
+    }
+  };
+
+  // Android handlers (keep existing behavior)
   const handleStartDateChange = (event: any, selectedDate?: Date) => {
     setShowStartDatePicker(false);
     if (selectedDate) {
@@ -86,14 +165,6 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
     }
   };
 
-  const handleStartDateTimePress = () => {
-    setShowStartDatePicker(true);
-  };
-
-  const handleEndDateTimePress = () => {
-    setShowEndDatePicker(true);
-  };
-
   return (
     <View>
       {/* Grouped Start and End DateTime Pickers */}
@@ -130,8 +201,49 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
         <Text className="mt-1 text-sm text-red-500">{endError}</Text>
       )}
 
-      {/* Date/Time Pickers */}
-      {showStartDatePicker && (
+      {/* iOS Modal for Date/Time Selection */}
+      {Platform.OS === "ios" && showModal && (
+        <Modal
+          visible={showModal}
+          transparent
+          animationType="slide"
+          onRequestClose={handleCancel}
+        >
+          <View className="flex-1 justify-end bg-black/50">
+            <View className="rounded-t-[20px] bg-white pb-8">
+              <View className="flex-row items-center justify-between border-b border-gray-200 px-5 py-4">
+                <TouchableOpacity onPress={handleCancel}>
+                  <Text className="text-base font-semibold text-gray-700">Cancel</Text>
+                </TouchableOpacity>
+                <Text className="text-base font-semibold text-gray-700">
+                  {currentStep === "date" ? "Select Date" : "Select Time"}
+                </Text>
+                <TouchableOpacity onPress={handleConfirm}>
+                  <Text className="text-base font-semibold text-blue-500">Confirm</Text>
+                </TouchableOpacity>
+              </View>
+              {currentStep === "date" ? (
+                <DateTimePicker
+                  value={tempDate}
+                  mode="date"
+                  display="spinner"
+                  onChange={handleDateChange}
+                />
+              ) : (
+                <DateTimePicker
+                  value={tempTime}
+                  mode="time"
+                  display="spinner"
+                  onChange={handleTimeChange}
+                />
+              )}
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      {/* Android Native Pickers */}
+      {Platform.OS === "android" && showStartDatePicker && (
         <DateTimePicker
           value={startValue}
           mode="date"
@@ -140,7 +252,7 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
         />
       )}
 
-      {showStartTimePicker && (
+      {Platform.OS === "android" && showStartTimePicker && (
         <DateTimePicker
           value={startValue}
           mode="time"
@@ -149,7 +261,7 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
         />
       )}
 
-      {showEndDatePicker && (
+      {Platform.OS === "android" && showEndDatePicker && (
         <DateTimePicker
           value={endValue}
           mode="date"
@@ -158,7 +270,7 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
         />
       )}
 
-      {showEndTimePicker && (
+      {Platform.OS === "android" && showEndTimePicker && (
         <DateTimePicker
           value={endValue}
           mode="time"

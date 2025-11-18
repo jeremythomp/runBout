@@ -1,10 +1,15 @@
-import EventCardGradient from "@/components/EventCardGradient";
+import AdBanner from "@/components/AdBanner";
 import EventCardMain from "@/components/EventCardMain";
+import EventCardUpcoming from "@/components/EventCardUpcoming";
 import Header from "@/components/Header";
 import { useUserWelcome } from "@/hooks/useUserWelcome";
+import { Event, getEventsToJoin } from "@/services/EventService";
 import { useCommunityEvents, useLoadAllEvents, useUserCreatedEvents, useUserJoinedEvents } from "@/stores/eventStore";
+import { useCurrentUser } from "@/stores/userStore";
+import { Ionicons } from "@expo/vector-icons";
+import { getAuth } from "@react-native-firebase/auth";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -12,6 +17,11 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+const MONTHS = [
+  "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+  "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
+];
 
 const Page = () => {
   const { firstName, greeting } = useUserWelcome();
@@ -21,9 +31,17 @@ const Page = () => {
   const userJoinedEvents = useUserJoinedEvents();
   const communityEvents = useCommunityEvents();
   const loadAllEvents = useLoadAllEvents();
+  const currentUser = useCurrentUser();
   
   const [activeTab, setActiveTab] = useState<"upcoming" | "past">("upcoming");
   const [isLoading, setIsLoading] = useState(true);
+  
+  // Events to Join states
+  const [eventsToJoin, setEventsToJoin] = useState<Event[]>([]);
+  const [eventsToJoinLoading, setEventsToJoinLoading] = useState(true);
+  const [selectedMonth, setSelectedMonth] = useState<string | "ALL">("ALL");
+  const [isMonthDropdownOpen, setIsMonthDropdownOpen] = useState(false);
+  const [currentEventPage, setCurrentEventPage] = useState(0);
 
   // Tab configuration for animations
   const TAB_CONFIG = useMemo(
@@ -72,19 +90,73 @@ const Page = () => {
     loadData();
   }, [loadAllEvents]);
 
+  // Load events to join
+  useEffect(() => {
+    const loadEventsToJoin = async () => {
+      try {
+        setEventsToJoinLoading(true);
+        const auth = getAuth();
+        const user = auth.currentUser;
+        
+        if (!user) {
+          setEventsToJoin([]);
+          setEventsToJoinLoading(false);
+          return;
+        }
+
+        const userSports = currentUser?.selectedSports || [];
+        if (userSports.length === 0) {
+          setEventsToJoin([]);
+          setEventsToJoinLoading(false);
+          return;
+        }
+
+        const events = await getEventsToJoin(userSports, user.uid);
+        setEventsToJoin(events);
+      } catch (error) {
+        console.error("Error loading events to join:", error);
+        setEventsToJoin([]);
+      } finally {
+        setEventsToJoinLoading(false);
+      }
+    };
+
+    // Always try to load, even if currentUser is null (will handle in function)
+    loadEventsToJoin();
+  }, [currentUser]);
+
+  // Filter events to join by selected month
+  const filteredEventsToJoin = useMemo(() => {
+    if (selectedMonth === "ALL") return eventsToJoin;
+    
+    const monthIndex = MONTHS.indexOf(selectedMonth);
+    if (monthIndex === -1) return eventsToJoin;
+    
+    return eventsToJoin.filter(event => {
+      const eventDate = new Date(event.startsAt);
+      return eventDate.getMonth() === monthIndex;
+    });
+  }, [eventsToJoin, selectedMonth]);
+
+  // Reset pagination when month changes
+  useEffect(() => {
+    setCurrentEventPage(0);
+  }, [selectedMonth]);
+
   // Combine user's created and joined events
   const userEvents = [...userCreatedEvents, ...userJoinedEvents];
   
-  // Filter events by upcoming/past
+  // Filter events by upcoming/past and sort by date (closest first)
   const now = new Date();
-  const upcomingEvents = userEvents.filter(event => new Date(event.startsAt) >= now);
-  const pastEvents = userEvents.filter(event => new Date(event.startsAt) < now);
+  const upcomingEvents = userEvents
+    .filter(event => new Date(event.startsAt) >= now)
+    .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+  const pastEvents = userEvents
+    .filter(event => new Date(event.startsAt) < now)
+    .sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime());
   
-  // Get events to suggest (from community events, excluding user's events)
-  const userEventIds = userEvents.map(e => e.id);
-  const suggestedEvents = communityEvents
-    .filter(event => !userEventIds.includes(event.id) && new Date(event.startsAt) >= now)
-    .slice(0, 3); // Get 3: 2 for small cards, 1 for events to join section
+  // Get the next two upcoming events for the small cards (after the first one)
+  const nextTwoEvents = upcomingEvents.slice(1, 3);
 
   // Tab Button Component
   const TabButton = React.memo(
@@ -147,25 +219,20 @@ const Page = () => {
                 style={animatedIndicatorStyle}
               />
             </View>
-            
-            {/* Filter Button */}
-            <TouchableOpacity className="flex-row items-center gap-x-2">
-              <Text className="text-[10px] font-bold tracking-widest text-[#626670]">ALL</Text>
-            </TouchableOpacity>
           </View>
         </View>
 
         {/* Upcoming Events Content */}
         {activeTab === "upcoming" && (
           <>
-            {/* Main Large Gradient Event Card */}
+            {/* Main Upcoming Event Card */}
             <View className="mt-6 px-6">
               {isLoading ? (
                 <View className="h-[180px] items-center justify-center rounded-[10px] bg-gray-200">
                   <ActivityIndicator size="large" color="#00B0FF" />
                 </View>
               ) : upcomingEvents.length > 0 ? (
-                <EventCardGradient
+                <EventCardUpcoming
                   event={upcomingEvents[0]}
                   onPress={() => {
                     // TODO: Navigate to event details
@@ -190,8 +257,8 @@ const Page = () => {
                       <ActivityIndicator size="small" color="#00B0FF" />
                     </View>
                   </>
-                ) : suggestedEvents.length >= 2 ? (
-                  suggestedEvents.slice(0, 2).map((event, index) => (
+                ) : nextTwoEvents.length >= 2 ? (
+                  nextTwoEvents.map((event, index) => (
                     <View key={event.id} className="flex-1">
                       <EventCardMain
                         event={event}
@@ -203,11 +270,11 @@ const Page = () => {
                       />
                     </View>
                   ))
-                ) : suggestedEvents.length === 1 ? (
+                ) : nextTwoEvents.length === 1 ? (
                   <>
                     <View className="flex-1">
                       <EventCardMain
-                        event={suggestedEvents[0]}
+                        event={nextTwoEvents[0]}
                         size="small"
                         index={0}
                         onPress={() => {
@@ -232,58 +299,175 @@ const Page = () => {
               </View>
             </View>
 
-            {/* Events to Join Section */}
-            {suggestedEvents.length >= 3 && (
-              <View className="mt-8 px-6">
-                <View className="flex-row items-baseline gap-x-2">
-                  <Text className="text-base font-semibold uppercase text-black">
-                    Events to Join
-                  </Text>
-                  <Text className="text-[10px] text-black">Based on your interests</Text>
-                </View>
-                
-                {/* Filter Buttons */}
-                <View className="mt-3 flex-row items-center justify-between">
-                  <TouchableOpacity className="flex-row items-center gap-x-2">
-                    <Text className="text-[10px] font-bold tracking-widest text-[#626670]">APRIL</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity className="flex-row items-center gap-x-2">
-                    <Text className="text-[10px] font-bold tracking-widest text-[#626670]">ALL</Text>
-                  </TouchableOpacity>
-                </View>
-                
-                {/* Underline */}
-                <View className="mt-2 h-px bg-[#969696]" />
-                
-                {/* Event Card for Events to Join */}
-                <View className="mt-4">
-                  <EventCardMain
-                    event={suggestedEvents[2]}
-                    size="long"
-                    borderColor="#626670"
-                    iconColor="#626670"
-                    onPress={() => {
-                      // TODO: Navigate to event details
-                    }}
-                  />
-                </View>
-              </View>
-            )}
-
             {/* Advertisement Banner */}
             <View className="mt-8 px-5">
-              <View className="h-[88px] overflow-hidden rounded-xl bg-gray-200">
-                <Image
-                  source={require("@/assets/images/bg.jpg")}
-                  className="absolute h-full w-full"
-                  resizeMode="cover"
-                />
-                <View className="absolute bottom-0 left-0 right-0 flex-row items-end justify-end p-4">
-                  <Text className="text-[15px] font-bold text-black">
-                    Advertise with Us
+              <AdBanner ads={[]} />
+            </View>
+
+            {/* Events to Join Section */}
+            <View className="mt-8 px-6">
+              <View className="flex-row items-baseline gap-x-2">
+                <Text className="text-base font-semibold uppercase text-black">
+                  Events to Join
+                </Text>
+                <Text className="text-[10px] text-black">Based on your interests</Text>
+              </View>
+              
+              {/* Filter Row - Month Dropdown and All Toggle */}
+              <View className="mt-3 flex-row items-center justify-between">
+                {/* Month Dropdown */}
+                <TouchableOpacity
+                  onPress={() => setIsMonthDropdownOpen(!isMonthDropdownOpen)}
+                  className="flex-row items-center"
+                >
+                  <Text 
+                    className="mr-1.5 text-[10px] font-bold"
+                    style={{ 
+                      color: '#626670',
+                      letterSpacing: 0.8
+                    }}
+                  >
+                    {selectedMonth === "ALL" ? "ALL" : selectedMonth}
+                  </Text>
+                  <Ionicons 
+                    name="chevron-down" 
+                    size={9} 
+                    color="#626670"
+                  />
+                </TouchableOpacity>
+                
+                {/* All Toggle */}
+                <TouchableOpacity
+                  onPress={() => {
+                    if (selectedMonth === "ALL") {
+                      setSelectedMonth(MONTHS[new Date().getMonth()]);
+                    } else {
+                      setSelectedMonth("ALL");
+                    }
+                  }}
+                  className="flex-row items-center gap-x-2"
+                >
+                  <Text 
+                    className={`text-[10px] font-bold ${
+                      selectedMonth === "ALL" ? "text-[#626670]" : "text-[#969696]"
+                    }`}
+                    style={{ letterSpacing: 0.8 }}
+                  >
+                    ALL
+                  </Text>
+                  <Ionicons 
+                    name="filter" 
+                    size={12} 
+                    color={selectedMonth === "ALL" ? "#626670" : "#969696"}
+                  />
+                </TouchableOpacity>
+              </View>
+              
+              {/* Underline */}
+              <View className="mt-2 h-px bg-[#969696]" />
+              
+              {/* Month Dropdown Modal */}
+              <Modal
+                visible={isMonthDropdownOpen}
+                transparent={true}
+                animationType="fade"
+                onRequestClose={() => setIsMonthDropdownOpen(false)}
+              >
+                <TouchableOpacity 
+                  style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }}
+                  activeOpacity={1}
+                  onPress={() => setIsMonthDropdownOpen(false)}
+                >
+                  <View className="flex-1 items-center justify-center px-4">
+                    <TouchableOpacity 
+                      activeOpacity={1}
+                      className="w-full max-w-xs rounded-lg border border-gray-200 bg-white shadow-lg"
+                      style={{ maxHeight: 400 }}
+                    >
+                      <ScrollView 
+                        showsVerticalScrollIndicator={true}
+                        bounces={false}
+                      >
+                        {["ALL", ...MONTHS].map((month, index) => (
+                          <TouchableOpacity
+                            key={month}
+                            onPress={() => {
+                              setSelectedMonth(month);
+                              setIsMonthDropdownOpen(false);
+                            }}
+                            className={`px-4 py-3 ${
+                              selectedMonth === month ? "bg-gray-50" : ""
+                            } ${index < MONTHS.length ? "border-b border-gray-100" : ""}`}
+                          >
+                            <Text
+                              className={`text-[10px] ${
+                                selectedMonth === month
+                                  ? "font-bold text-gray-900"
+                                  : "font-semibold text-gray-700"
+                              }`}
+                              style={{ 
+                                letterSpacing: selectedMonth === month ? 0.8 : 0.5
+                              }}
+                            >
+                              {month}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </TouchableOpacity>
+                  </View>
+                </TouchableOpacity>
+              </Modal>
+              
+              {/* Events List - Vertical Scroll with List Indicators */}
+              {eventsToJoinLoading ? (
+                <View className="mt-4 py-8">
+                  <ActivityIndicator size="small" color="#626670" />
+                </View>
+              ) : filteredEventsToJoin.length > 0 ? (
+                <View className="mt-4">
+                  {filteredEventsToJoin.map((event, index) => (
+                    <View key={event.id} className="flex-row">
+                      {/* List Indicator - Line with Dot */}
+                      <View className="mr-3 items-center" style={{ width: 20 }}>
+                        <View 
+                          className="rounded-full bg-[#626670]"
+                          style={{ width: 8, height: 8 }}
+                        />
+                        {index < filteredEventsToJoin.length - 1 && (
+                          <View 
+                            className="bg-[#969696]"
+                            style={{ width: 1, flex: 1, marginTop: 4, marginBottom: 16 }}
+                          />
+                        )}
+                      </View>
+                      
+                      {/* Event Card */}
+                      <View className="flex-1">
+                        <EventCardMain
+                          event={event}
+                          size="long"
+                          borderColor="#626670"
+                          iconColor="#626670"
+                          showSpacesLeft={true}
+                          onPress={() => {
+                            // TODO: Navigate to event details
+                          }}
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <View className="mt-4 py-8">
+                  <Text className="text-center text-gray-500">
+                    {selectedMonth === "ALL" 
+                      ? "No events to join at this time"
+                      : `No events found for ${selectedMonth}`
+                    }
                   </Text>
                 </View>
-              </View>
+              )}
             </View>
           </>
         )}
@@ -302,8 +486,8 @@ const Page = () => {
                     key={event.id}
                     event={event}
                     size="long"
-                    borderColor="#626670"
-                    iconColor="#626670"
+                    borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
+                    iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                     onPress={() => {
                       // TODO: Navigate to event details
                     }}

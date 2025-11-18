@@ -275,6 +275,66 @@ export const getCommunityEventsBySports = async (userSports: string[]): Promise<
 };
 
 /**
+ * Get events to join - events that match user's sports interests, are not created by the user, and are upcoming
+ */
+export const getEventsToJoin = async (userSports: string[], excludeUserId: string): Promise<Event[]> => {
+  try {
+    if (!userSports || userSports.length === 0) {
+      return [];
+    }
+
+    const eventsRef = collection(db, "events");
+    const publicEventsQuery = query(eventsRef, where("visibility", "==", "Public"));
+    
+    const querySnapshot = await getDocs(publicEventsQuery);
+    const now = new Date();
+    
+    const events: Event[] = [];
+    querySnapshot.forEach((doc) => {
+      const data = doc.data();
+      
+      // Filter events that:
+      // 1. Match user's sports interests
+      // 2. Are not created by the user
+      // 3. Are upcoming (startsAt >= now)
+      const eventDate = safeToDate(data.startsAt);
+      
+      if (
+        userSports.includes(data.type) &&
+        data.createdByUserId !== excludeUserId &&
+        eventDate >= now
+      ) {
+        events.push({
+          id: doc.id,
+          name: data.name,
+          type: data.type,
+          location: data.location,
+          startsAt: eventDate,
+          endsAt: safeToDate(data.endsAt),
+          description: data.description,
+          maxParticipants: data.maxParticipants,
+          visibility: data.visibility,
+          createdByUserId: data.createdByUserId,
+          createdAt: safeToDate(data.createdAt),
+          updatedAt: safeToDate(data.updatedAt),
+          currentParticipants: data.participants?.length || 0,
+          participants: data.participants || [],
+          likedBy: data.likedBy || [],
+        });
+      }
+    });
+    
+    // Sort by date (closest first)
+    events.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    
+    return events;
+  } catch (error) {
+    console.error("Error getting events to join:", error);
+    throw error;
+  }
+};
+
+/**
  * Get a single event by ID from Firestore
  */
 export const getEventById = async (eventId: string): Promise<Event | null> => {

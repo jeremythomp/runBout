@@ -1,4 +1,4 @@
-package com.runBout.firebase
+package com.runbout.firebase
 
 import android.app.Application
 import android.content.res.Configuration

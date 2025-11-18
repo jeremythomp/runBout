@@ -1,17 +1,19 @@
 import { CreateEventFormData } from "@/schemas/event";
+import { Facility } from "@/services/FacilityService";
 import { useCreateEvent, useCreateEventError, useIsCreatingEvent } from "@/stores/eventStore";
 import { SPORTS_ICONS } from "@/utils/icons";
 import { Ionicons } from "@expo/vector-icons";
+import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import { router, useLocalSearchParams } from "expo-router";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    ScrollView,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -35,11 +37,61 @@ const ConfirmEventCreation = () => {
   const createEvent = useCreateEvent();
   const isCreating = useIsCreatingEvent();
   const createEventError = useCreateEventError();
+  const [facility, setFacility] = useState<Facility | null>(null);
 
   // Parse the event data from the route params
-  const data: CreateEventFormData = eventData
+  const data: CreateEventFormData & { 
+    facilityOptions?: {
+      facilityId?: string;
+      fieldType?: string;
+      amenities?: string[];
+      equipment?: { name: string; quantity: number }[];
+      otherNotes?: string;
+    }
+  } = eventData
     ? JSON.parse(eventData as string)
     : null;
+
+  // Fetch facility data if facilityId exists
+  useEffect(() => {
+    const loadFacility = async () => {
+      if (data?.facilityOptions?.facilityId) {
+        try {
+          const db = getFirestore();
+          const facilityDoc = await getDoc(doc(db, "users", data.facilityOptions.facilityId));
+          
+          if (facilityDoc.exists()) {
+            const facilityData = facilityDoc.data();
+            if (facilityData) {
+              setFacility({
+                id: facilityDoc.id,
+                facilityName: facilityData.facilityName || "Unknown Facility",
+                facilityType: facilityData.facilityType || "Facility",
+                address: facilityData.address || facilityData.location?.address || "",
+                location: {
+                  latitude: facilityData.location?.latitude || 0,
+                  longitude: facilityData.location?.longitude || 0,
+                  address: facilityData.location?.address || facilityData.address || "",
+                },
+                phone: facilityData.phone || "",
+                description: facilityData.description,
+                facilityFeatures: facilityData.facilityFeatures,
+                amenities: facilityData.amenities,
+                equipment: facilityData.equipment,
+                openingHours: facilityData.openingHours,
+                primaryContact: facilityData.primaryContact,
+                businessRegistrationNumber: facilityData.businessRegistrationNumber,
+              });
+            }
+          }
+        } catch (error) {
+          console.error("Error loading facility:", error);
+        }
+      }
+    };
+
+    loadFacility();
+  }, [data?.facilityOptions?.facilityId]);
 
   if (!data) {
     // If no data, navigate back to create screen
@@ -48,6 +100,7 @@ const ConfirmEventCreation = () => {
   }
 
   const selectedSport = SPORTS_LIST.find((sport) => sport.id === data.type);
+  const hasFacilityBooking = !!(data.facilityOptions?.facilityId && facility);
 
   const formatDateTime = (date: Date) => {
     const dateObj = new Date(date);
@@ -142,108 +195,448 @@ const ConfirmEventCreation = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]">
-      <View className="mx-5 my-5">
-        <View className="flex-row items-center justify-between">
-          <TouchableOpacity onPress={handleGoBack}>
-            <Ionicons name="arrow-back" size={24} color={"#3B3B38"} />
+      {/* Header Section */}
+      <View style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 46, paddingTop: 45, paddingBottom: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+          <TouchableOpacity onPress={handleGoBack} style={{ width: 24, height: 24 }}>
+            <Ionicons name="arrow-back" size={24} color="#000000" />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => router.navigate("/(app)/(tabs)/(home)")}
+            style={{ width: 24, height: 24 }}
           >
-            <Ionicons name="close" size={24} color={"#3B3B38"} />
+            <Ionicons name="close" size={24} color="#000000" />
           </TouchableOpacity>
         </View>
-        <Text className="mt-4 text-3xl font-bold">Confirm Event</Text>
+        <Text 
+          style={{
+            fontSize: 24,
+            fontWeight: '700',
+            color: '#000000',
+            fontFamily: 'Inter',
+            marginBottom: 28,
+          }}
+        >
+          Confirm Booking
+        </Text>
+
+        {/* Facility Header - Only show if facility booking */}
+        {hasFacilityBooking && facility && (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+              <Image
+                source={require("@/assets/images/Runbout_Man_white-01.png")}
+                style={{ width: 16, height: 14, marginRight: 9 }}
+                resizeMode="contain"
+              />
+              <Text 
+                style={{
+                  fontSize: 16,
+                  fontWeight: '600',
+                  color: '#000000',
+                  textTransform: 'uppercase',
+                  fontFamily: 'Inter',
+                }}
+              >
+                {facility.facilityName}
+              </Text>
+            </View>
+            <View style={{ height: 1, backgroundColor: '#969696', marginBottom: 16 }} />
+          </>
+        )}
       </View>
 
-      <ScrollView className="flex-1 px-8">
-        <View className="mx-auto w-full max-w-sm gap-y-4">
-          <View className="border-b border-[#969696] pb-4">
-            <Text>{data.location.name}</Text>
-          </View>
-          {/* Event Name */}
-
-          {/* Event Type */}
-          <View className="rounded-xl border border-[#9D9D9D] p-2">
-            <View className="flex-row items-center">
-              {selectedSport && (
-                <>
-                  <Image
-                    source={
-                      SPORTS_ICONS[
-                        selectedSport.id as keyof typeof SPORTS_ICONS
-                      ]
-                    }
-                    className="mr-3 h-6 w-6"
-                    resizeMode="contain"
-                  />
-                  <Text className="text-gray-600">{selectedSport.name}</Text>
-                </>
+      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+        <View style={{ paddingHorizontal: 46, paddingTop: 16, paddingBottom: 20 }}>
+          {hasFacilityBooking ? (
+            /* Facility Booking View */
+            <>
+              {/* Field Type */}
+              {data.facilityOptions?.fieldType && (
+                <View 
+                  style={{
+                    backgroundColor: '#EBEFF2',
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: '#9D9D9D',
+                    paddingHorizontal: 18,
+                    paddingVertical: 8,
+                    marginBottom: 13,
+                    height: 34,
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text 
+                    style={{
+                      fontSize: 14,
+                      fontWeight: '400',
+                      color: '#000000',
+                      fontFamily: 'Inter',
+                    }}
+                  >
+                    {data.facilityOptions.fieldType}
+                  </Text>
+                </View>
               )}
-            </View>
-          </View>
 
-          {/* Date & Time */}
-          <View className="rounded-xl border border-[#9D9D9D] p-2">
-            <Text className="text-gray-600">
-              Starts: {formatDateTime(data.startsAt)}
-            </Text>
-            <Text className="text-gray-600">
-              Ends: {formatDateTime(data.endsAt)}
-            </Text>
-          </View>
+              {/* Amenities */}
+              {data.facilityOptions?.amenities && data.facilityOptions.amenities.length > 0 && (() => {
+                const amenitiesList = data.facilityOptions.amenities;
+                return (
+                  <View 
+                    style={{
+                      backgroundColor: '#EBEFF2',
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: '#969696',
+                      paddingHorizontal: 19,
+                      paddingVertical: 8,
+                      marginBottom: 13,
+                    }}
+                  >
+                    {amenitiesList.map((amenity, index) => (
+                      <View key={index}>
+                        <View 
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingVertical: 12,
+                          }}
+                        >
+                          <Text 
+                            style={{
+                              fontSize: 14,
+                              fontWeight: '400',
+                              color: '#000000',
+                              fontFamily: 'Inter',
+                              flex: 1,
+                            }}
+                          >
+                            {amenity}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <Text 
+                              style={{
+                                fontSize: 10,
+                                fontWeight: '400',
+                                color: '#969696',
+                                fontFamily: 'Inter',
+                                marginRight: 35,
+                              }}
+                            >
+                              x1
+                            </Text>
+                          </View>
+                        </View>
+                        {index < amenitiesList.length - 1 && (
+                          <View style={{ height: 1, backgroundColor: '#EBEFF2' }} />
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                );
+              })()}
 
-          {/* Location */}
-          <View className="rounded-xl border border-[#9D9D9D] p-2">
-            <Text className="text-gray-600">
-              {data.location.address ||
-                `${data.location.coordinates[0].toFixed(
-                  4
-                )}, ${data.location.coordinates[1].toFixed(4)}`}
-            </Text>
-          </View>
+              {/* Equipment */}
+              {data.facilityOptions?.equipment && data.facilityOptions.equipment.length > 0 && (() => {
+                const equipmentList = data.facilityOptions.equipment;
+                return (
+                  <View 
+                    style={{
+                      backgroundColor: '#EBEFF2',
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: '#969696',
+                      paddingHorizontal: 19,
+                      paddingVertical: 8,
+                      marginBottom: 13,
+                    }}
+                  >
+                    {equipmentList.map((item, index) => (
+                      <View key={index}>
+                        <View 
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingVertical: 12,
+                          }}
+                        >
+                          <Text 
+                            style={{
+                              fontSize: 14,
+                              fontWeight: '400',
+                              color: '#000000',
+                              fontFamily: 'Inter',
+                              flex: 1,
+                            }}
+                          >
+                            {item.name}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <Text 
+                              style={{
+                                fontSize: 10,
+                                fontWeight: '400',
+                                color: '#969696',
+                                fontFamily: 'Inter',
+                                marginRight: 35,
+                              }}
+                            >
+                              x{item.quantity}
+                            </Text>
+                          </View>
+                        </View>
+                        {index < equipmentList.length - 1 && (
+                          <View style={{ height: 1, backgroundColor: '#EBEFF2' }} />
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                );
+              })()}
 
-          {/* Description */}
-          {data.description && (
-            <View className="rounded-xl border border-[#9D9D9D] p-2">
-              <Text className="text-gray-600">{data.description}</Text>
-            </View>
+              {/* Total Section */}
+              <View style={{ marginTop: 20, marginBottom: 40 }}>
+                <View style={{ height: 1, backgroundColor: '#969696', marginBottom: 16 }} />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text 
+                    style={{
+                      fontSize: 20,
+                      fontWeight: '700',
+                      color: '#000000',
+                      fontFamily: 'Inter',
+                    }}
+                  >
+                    Total
+                  </Text>
+                </View>
+              </View>
+            </>
+          ) : (
+            /* Basic Event View for Non-Registered Locations */
+            <>
+              {/* Event Type */}
+              <View 
+                style={{
+                  backgroundColor: '#EBEFF2',
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: '#9D9D9D',
+                  padding: 8,
+                  marginBottom: 16,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  {selectedSport && (
+                    <>
+                      <Image
+                        source={SPORTS_ICONS[selectedSport.id as keyof typeof SPORTS_ICONS]}
+                        style={{ width: 24, height: 24, marginRight: 12 }}
+                        resizeMode="contain"
+                      />
+                      <Text 
+                        style={{
+                          fontSize: 14,
+                          fontWeight: '400',
+                          color: '#000000',
+                          fontFamily: 'Inter',
+                        }}
+                      >
+                        {selectedSport.name}
+                      </Text>
+                    </>
+                  )}
+                </View>
+              </View>
+
+              {/* Date & Time */}
+              <View 
+                style={{
+                  backgroundColor: '#EBEFF2',
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: '#9D9D9D',
+                  padding: 8,
+                  marginBottom: 16,
+                }}
+              >
+                <Text 
+                  style={{
+                    fontSize: 14,
+                    fontWeight: '400',
+                    color: '#000000',
+                    fontFamily: 'Inter',
+                    marginBottom: 4,
+                  }}
+                >
+                  Starts: {formatDateTime(data.startsAt)}
+                </Text>
+                <Text 
+                  style={{
+                    fontSize: 14,
+                    fontWeight: '400',
+                    color: '#000000',
+                    fontFamily: 'Inter',
+                  }}
+                >
+                  Ends: {formatDateTime(data.endsAt)}
+                </Text>
+              </View>
+
+              {/* Location */}
+              <View 
+                style={{
+                  backgroundColor: '#EBEFF2',
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: '#9D9D9D',
+                  padding: 8,
+                  marginBottom: 16,
+                }}
+              >
+                <Text 
+                  style={{
+                    fontSize: 14,
+                    fontWeight: '400',
+                    color: '#000000',
+                    fontFamily: 'Inter',
+                  }}
+                >
+                  {data.location.address ||
+                    `${data.location.coordinates[0].toFixed(4)}, ${data.location.coordinates[1].toFixed(4)}`}
+                </Text>
+              </View>
+
+              {/* Description */}
+              {data.description && (
+                <View 
+                  style={{
+                    backgroundColor: '#EBEFF2',
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: '#9D9D9D',
+                    padding: 8,
+                    marginBottom: 16,
+                  }}
+                >
+                  <Text 
+                    style={{
+                      fontSize: 14,
+                      fontWeight: '400',
+                      color: '#000000',
+                      fontFamily: 'Inter',
+                    }}
+                  >
+                    {data.description}
+                  </Text>
+                </View>
+              )}
+
+              {/* Event Details */}
+              <View 
+                style={{
+                  backgroundColor: '#EBEFF2',
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: '#9D9D9D',
+                  padding: 8,
+                  marginBottom: 16,
+                }}
+              >
+                <Text 
+                  style={{
+                    fontSize: 14,
+                    fontWeight: '400',
+                    color: '#000000',
+                    fontFamily: 'Inter',
+                    marginBottom: 4,
+                  }}
+                >
+                  Max Participants: {data.maxParticipants}
+                </Text>
+                <Text 
+                  style={{
+                    fontSize: 14,
+                    fontWeight: '400',
+                    color: '#000000',
+                    fontFamily: 'Inter',
+                    marginBottom: 4,
+                  }}
+                >
+                  Visibility: {data.visibility}
+                </Text>
+                {data.participants && data.participants.length > 0 && (
+                  <Text 
+                    style={{
+                      fontSize: 14,
+                      fontWeight: '400',
+                      color: '#000000',
+                      fontFamily: 'Inter',
+                    }}
+                  >
+                    Invited: {data.participants.length} friends
+                  </Text>
+                )}
+              </View>
+            </>
           )}
-
-          {/* Event Details */}
-          <View className="rounded-xl border border-[#9D9D9D] p-2">
-            <Text className="text-gray-600">
-              Max Participants: {data.maxParticipants}
-            </Text>
-            <Text className="text-gray-600">Visibility: {data.visibility}</Text>
-            {data.participants && data.participants.length > 0 && (
-              <Text className="text-gray-600">
-                Invited: {data.participants.length} friends
-              </Text>
-            )}
-          </View>
         </View>
       </ScrollView>
 
       {/* Fixed bottom buttons */}
-      <View className="px-8 pb-8">
-        <View className="mx-auto w-full max-w-sm">
-          <View className="w-full flex-row gap-x-2">
-            <TouchableOpacity className="w-3/4 items-center justify-center rounded-lg bg-[#51F582] p-2" onPress={()=>router.back()}>
-              <Text className="text-lg font-bold text-black">Go back & Edit</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              className="w-1/4 items-center justify-center rounded-lg bg-black p-2" 
-              onPress={handleConfirmCreate}
-              disabled={isCreating}
+      <View style={{ paddingHorizontal: 52, paddingBottom: 32 }}>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TouchableOpacity 
+            style={{
+              flex: 3,
+              backgroundColor: '#FFC107',
+              borderRadius: 10,
+              height: 41,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            onPress={() => router.back()}
+          >
+            <Text 
+              style={{
+                fontSize: 18,
+                fontWeight: '700',
+                color: '#FFFFFF',
+                fontFamily: 'Inter',
+              }}
             >
-              {isCreating ? (
-                <ActivityIndicator size="small" color="white" />
-              ) : (
-                <Text className="text-lg font-bold text-white">Continue</Text>
-              )}
-            </TouchableOpacity>
-          </View>
+              Go back & Edit
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={{
+              flex: 1,
+              backgroundColor: '#000000',
+              borderRadius: 10,
+              height: 41,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            onPress={handleConfirmCreate}
+            disabled={isCreating}
+          >
+            {isCreating ? (
+              <ActivityIndicator size="small" color="white" />
+            ) : (
+              <Text 
+                style={{
+                  fontSize: 18,
+                  fontWeight: '700',
+                  color: '#FFFFFF',
+                  fontFamily: 'Inter',
+                }}
+              >
+                Continue
+              </Text>
+            )}
+          </TouchableOpacity>
         </View>
       </View>
     </SafeAreaView>

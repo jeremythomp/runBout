@@ -1,5 +1,6 @@
 import { CreateEventFormData } from '@/schemas/event';
-import { Event, EventService, getEventById, getPublicEvents, getUserEvents, getUserJoinedEvents } from '@/services/EventService';
+import { Event, EventService, getEventById, getPublicEvents, getUserEvents, getUserJoinedEvents, toggleEventLike as toggleEventLikeService } from '@/services/EventService';
+import { getAuth } from '@react-native-firebase/auth';
 import { create } from 'zustand';
 
 // Event store state interface
@@ -47,6 +48,15 @@ interface EventActions {
   
   // Create event
   createEvent: (eventData: CreateEventFormData) => Promise<string>;
+  
+  // Toggle event like (app-wide state management)
+  toggleEventLike: (eventId: string) => Promise<boolean>;
+  
+  // Update event's likedBy in all event arrays (internal helper)
+  updateEventLikeStatus: (eventId: string, userId: string, isLiked: boolean) => void;
+  
+  // Check if event is liked by current user
+  isEventLiked: (eventId: string) => boolean;
   
   // Clear error states
   clearUserCreatedEventsError: () => void;
@@ -246,6 +256,116 @@ export const useEventStore = create<EventStore>((set, get) => ({
     }
   },
 
+  // Update event's likedBy in all event arrays (internal helper)
+  updateEventLikeStatus: (eventId: string, userId: string, isLiked: boolean) => {
+    const state = get();
+    
+    // Helper to update an event in an array
+    const updateEventInArray = (events: Event[]): Event[] => {
+      return events.map(event => {
+        if (event.id === eventId) {
+          const currentLikedBy = event.likedBy || [];
+          const newLikedBy = isLiked
+            ? currentLikedBy.includes(userId) ? currentLikedBy : [...currentLikedBy, userId]
+            : currentLikedBy.filter(id => id !== userId);
+          
+          return {
+            ...event,
+            likedBy: newLikedBy,
+          };
+        }
+        return event;
+      });
+    };
+
+    set({
+      userCreatedEvents: updateEventInArray(state.userCreatedEvents),
+      userJoinedEvents: updateEventInArray(state.userJoinedEvents),
+      communityEvents: updateEventInArray(state.communityEvents),
+      // Update lastCreatedEvent if it matches
+      lastCreatedEvent: state.lastCreatedEvent?.id === eventId
+        ? {
+            ...state.lastCreatedEvent,
+            likedBy: isLiked
+              ? state.lastCreatedEvent.likedBy?.includes(userId)
+                ? state.lastCreatedEvent.likedBy
+                : [...(state.lastCreatedEvent.likedBy || []), userId]
+              : state.lastCreatedEvent.likedBy?.filter(id => id !== userId) || [],
+          }
+        : state.lastCreatedEvent,
+    });
+  },
+
+  // Toggle event like (app-wide state management)
+  toggleEventLike: async (eventId: string): Promise<boolean> => {
+    try {
+      const auth = getAuth();
+      const user = auth.currentUser;
+      
+      if (!user) {
+        throw new Error("No authenticated user found");
+      }
+
+      const state = get();
+      
+      // Get current like status from any event array
+      const allEvents = [...state.userCreatedEvents, ...state.userJoinedEvents, ...state.communityEvents];
+      const event = allEvents.find(e => e.id === eventId) || state.lastCreatedEvent;
+      const currentLikedBy = event?.likedBy || [];
+      const currentIsLiked = currentLikedBy.includes(user.uid);
+      
+      // Optimistically update the UI
+      state.updateEventLikeStatus(eventId, user.uid, !currentIsLiked);
+      
+      // Update Firestore
+      const newLikedState = await toggleEventLikeService(eventId);
+      
+      // If Firestore update succeeded but differs from optimistic update, sync it
+      if (newLikedState !== !currentIsLiked) {
+        state.updateEventLikeStatus(eventId, user.uid, newLikedState);
+      }
+      
+      return newLikedState;
+    } catch (error) {
+      console.error('EventStore: Error toggling event like:', error);
+      
+      // Revert optimistic update on error
+      const auth = getAuth();
+      const user = auth.currentUser;
+      if (user) {
+        const state = get();
+        const allEvents = [...state.userCreatedEvents, ...state.userJoinedEvents, ...state.communityEvents];
+        const event = allEvents.find(e => e.id === eventId) || state.lastCreatedEvent;
+        const currentLikedBy = event?.likedBy || [];
+        const currentIsLiked = currentLikedBy.includes(user.uid);
+        // Revert to previous state
+        state.updateEventLikeStatus(eventId, user.uid, currentIsLiked);
+      }
+      
+      throw error;
+    }
+  },
+
+  // Check if event is liked by current user
+  isEventLiked: (eventId: string): boolean => {
+    const auth = getAuth();
+    const user = auth.currentUser;
+    
+    if (!user) {
+      return false;
+    }
+
+    const state = get();
+    const allEvents = [...state.userCreatedEvents, ...state.userJoinedEvents, ...state.communityEvents];
+    const event = allEvents.find(e => e.id === eventId) || state.lastCreatedEvent;
+    
+    if (!event || !event.likedBy) {
+      return false;
+    }
+    
+    return event.likedBy.includes(user.uid);
+  },
+
   // Clear user created events error
   clearUserCreatedEventsError: () => {
     set({ userCreatedEventsError: null });
@@ -325,6 +445,29 @@ export const useClearCreateEventError = () => useEventStore(state => state.clear
 export const useClearAllEventsErrors = () => useEventStore(state => state.clearAllErrors);
 export const useResetEventStore = () => useEventStore(state => state.reset);
 export const useCreateEvent = () => useEventStore(state => state.createEvent);
+export const useToggleEventLike = () => useEventStore(state => state.toggleEventLike);
+
+// Hook to check if event is liked by current user (subscribes to store updates)
+export const useIsEventLiked = (eventId: string) => {
+  return useEventStore(state => {
+    const auth = getAuth();
+    const user = auth.currentUser;
+    
+    if (!user) {
+      return false;
+    }
+
+    // Check all event arrays for the event
+    const allEvents = [...state.userCreatedEvents, ...state.userJoinedEvents, ...state.communityEvents];
+    const event = allEvents.find(e => e.id === eventId) || state.lastCreatedEvent;
+    
+    if (!event || !event.likedBy) {
+      return false;
+    }
+    
+    return event.likedBy.includes(user.uid);
+  });
+};
 
 // Combined selectors for convenience
 export const useAllEventsLoading = () => useEventStore(state => 

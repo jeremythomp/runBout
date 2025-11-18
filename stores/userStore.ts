@@ -53,6 +53,20 @@ export interface User {
   selectedSports?: string[];
   createdAt?: Date;
   updatedAt?: Date;
+  isFacility?: boolean;
+  accountType?: 'individual' | 'facility';
+  // Facility-specific fields
+  facilityName?: string;
+  facilityType?: string;
+  primaryContact?: string;
+  address?: string;
+  phone?: string;
+  businessRegistrationNumber?: string;
+  description?: string;
+  openingHours?: any;
+  amenities?: string[];
+  equipment?: any[];
+  facilityFeatures?: any[];
 }
 
 interface UserState {
@@ -232,10 +246,15 @@ export const useUserStore = create<UserStore>((set, get) => ({
       if (userDoc.exists()) {
         const data = userDoc.data();
         if (data) {
+          // Determine display name based on user type
+          const displayName = data.isFacility 
+            ? data.facilityName || 'Unknown Facility'
+            : data.displayName || (data.firstName && data.lastName ? `${data.firstName} ${data.lastName}`.trim() : 'Unknown User');
+          
           const user: User = {
             id: userDoc.id,
-            displayName: data.displayName || (data.firstName && data.lastName ? `${data.firstName} ${data.lastName}`.trim() : 'Unknown User'),
-            initials: getInitials(data.displayName || (data.firstName && data.lastName ? `${data.firstName} ${data.lastName}`.trim() : 'Unknown User')),
+            displayName: displayName,
+            initials: getInitials(displayName),
             email: data.email || '',
             firstName: data.firstName || '',
             lastName: data.lastName || '',
@@ -243,6 +262,20 @@ export const useUserStore = create<UserStore>((set, get) => ({
             selectedSports: data.selectedSports || [],
             createdAt: safeToDate(data.createdAt),
             updatedAt: safeToDate(data.updatedAt),
+            isFacility: data.isFacility || false,
+            accountType: data.accountType || (data.isFacility ? 'facility' : 'individual'),
+            // Facility-specific fields
+            facilityName: data.facilityName || '',
+            facilityType: data.facilityType || '',
+            primaryContact: data.primaryContact || '',
+            address: data.address || '',
+            phone: data.phone || '',
+            businessRegistrationNumber: data.businessRegistrationNumber || '',
+            description: data.description || '',
+            openingHours: data.openingHours || {},
+            amenities: data.amenities || [],
+            equipment: data.equipment || [],
+            facilityFeatures: data.facilityFeatures || [],
           };
           
           set({ 
@@ -393,3 +426,8 @@ export const useClearAllUsersError = () => useUserStore(state => state.clearAllU
 export const useClearSearchError = () => useUserStore(state => state.clearSearchError);
 export const useClearAllUserErrors = () => useUserStore(state => state.clearAllErrors);
 export const useResetUserStore = () => useUserStore(state => state.reset);
+
+// Convenience hooks for current user and facility checks
+export const useCurrentUser = () => useUserStore(state => state.currentUser);
+export const useIsFacility = () => useUserStore(state => state.currentUser?.isFacility || false);
+export const useAccountType = () => useUserStore(state => state.currentUser?.accountType || 'individual');
