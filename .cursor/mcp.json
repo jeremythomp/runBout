@@ -1,14 +1,5 @@
 {
   "mcpServers": {
-    "figma": {
-      "command": "npx",
-      "args": ["-y", "figma-developer-mcp", "--stdio"],
-      "env": {
-        "FIGMA_API_KEY": "figd_IQbCMmhHFHBS-ejrRVhO9qDOro18_lDR2KeUB5Y9"
-      },
-      "working_directory": null,
-      "start_on_launch": true
-    },
     "firebase": {
       "command": "npx",
       "args": [
