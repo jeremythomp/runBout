@@ -1,9 +1,12 @@
 import { getUiIcon } from "@/utils/icons";
+import { useIsFacility } from "@/stores/userStore";
 import { Tabs } from "expo-router";
 import React from "react";
 import { Image } from "react-native";
 
 export default function AppLayout() {
+  const isFacility = useIsFacility();
+  
   return (
     <Tabs
       screenOptions={{
@@ -39,6 +42,7 @@ export default function AppLayout() {
         name="(map)"
         options={{
           title: "Map",
+          href: isFacility ? null : undefined,
           tabBarIcon: ({ color, size }) => (
             <Image
               source={getUiIcon('mapView')}
@@ -65,6 +69,7 @@ export default function AppLayout() {
         name="(events)"
         options={{
           title: "Events",
+          href: isFacility ? null : undefined,
           tabBarIcon: ({ color, size }) => (
             <Image
               source={getUiIcon('events')}

@@ -1,5 +1,6 @@
 import { FacilitySignupFormData, facilitySignupSchema } from "@/schemas/auth";
 import LocationPicker from "@/components/LocationPicker";
+import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, getAuth } from "@react-native-firebase/auth";
 import { doc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
@@ -37,6 +38,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [termsModalVisible, setTermsModalVisible] = useState(false);
 
   const handleFormSubmit = async (data: FacilitySignupFormData) => {
     // Dismiss keyboard first
@@ -367,14 +369,24 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
           <View className="mt-4">
             <Text className="text-center text-sm text-gray-600">
               By signing up you are agreeing to our{" "}
-              <Text className="text-blue-600">Terms of Service.</Text>
+              <TouchableOpacity onPress={() => setTermsModalVisible(true)}>
+                <Text className="text-blue-600 underline">Terms of Service.</Text>
+              </TouchableOpacity>
             </Text>
-            <Text className="mt-1 text-center text-sm text-blue-600">
-              View our Privacy Policy
-            </Text>
+            <TouchableOpacity onPress={() => setTermsModalVisible(true)}>
+              <Text className="mt-1 text-center text-sm text-blue-600 underline">
+                View our Privacy Policy
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
+
+      {/* Terms and Conditions Modal */}
+      <TermsAndConditionsModal
+        visible={termsModalVisible}
+        onClose={() => setTermsModalVisible(false)}
+      />
     </KeyboardAvoidingView>
   )
 }

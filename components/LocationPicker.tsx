@@ -21,6 +21,8 @@ export interface LocationData {
   latitude: number;
   longitude: number;
   address?: string;
+  facilityId?: string; // Optional facility ID if location is at a registered facility
+  facilityName?: string; // Optional facility name for display
 }
 
 interface LocationSuggestion {
@@ -216,10 +218,33 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   };
 
   const handleSuggestionSelect = async (suggestion: LocationSuggestion) => {
+    // Check for nearby facilities first (only if facility detection is enabled)
+    let facilityId: string | undefined;
+    let facilityName: string | undefined;
+    
+    if (!disableFacilityDetection) {
+      try {
+        const closestFacility = await findClosestFacility(suggestion.latitude, suggestion.longitude);
+        if (closestFacility) {
+          setMatchedFacility(closestFacility);
+          setShowFacilityCard(true);
+          facilityId = closestFacility.id;
+          facilityName = closestFacility.facilityName;
+        } else {
+          setMatchedFacility(null);
+          setShowFacilityCard(false);
+        }
+      } catch (error) {
+        console.error('Error checking for nearby facilities:', error);
+      }
+    }
+
     const newLocation: LocationData = {
       latitude: suggestion.latitude,
       longitude: suggestion.longitude,
       address: suggestion.address,
+      facilityId,
+      facilityName,
     };
 
     setSelectedLocation(newLocation);
@@ -232,22 +257,6 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       latitudeDelta: 0.005,
       longitudeDelta: 0.005,
     });
-
-    // Check for nearby facilities (only if facility detection is enabled)
-    if (!disableFacilityDetection) {
-      try {
-        const closestFacility = await findClosestFacility(suggestion.latitude, suggestion.longitude);
-        if (closestFacility) {
-          setMatchedFacility(closestFacility);
-          setShowFacilityCard(true);
-        } else {
-          setMatchedFacility(null);
-          setShowFacilityCard(false);
-        }
-      } catch (error) {
-        console.error('Error checking for nearby facilities:', error);
-      }
-    }
   };
 
   const getCurrentLocation = async () => {
@@ -282,10 +291,33 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         // Keep default 'Current Location' address
       }
 
+      // Check for nearby facilities (only if facility detection is enabled)
+      let facilityId: string | undefined;
+      let facilityName: string | undefined;
+      
+      if (!disableFacilityDetection) {
+        try {
+          const closestFacility = await findClosestFacility(latitude, longitude);
+          if (closestFacility) {
+            setMatchedFacility(closestFacility);
+            setShowFacilityCard(true);
+            facilityId = closestFacility.id;
+            facilityName = closestFacility.facilityName;
+          } else {
+            setMatchedFacility(null);
+            setShowFacilityCard(false);
+          }
+        } catch (error) {
+          console.error('Error checking for nearby facilities:', error);
+        }
+      }
+
       const newLocation: LocationData = {
         latitude,
         longitude,
         address,
+        facilityId,
+        facilityName,
       };
 
       setSelectedLocation(newLocation);
@@ -296,22 +328,6 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         latitudeDelta: 0.005,
         longitudeDelta: 0.005,
       });
-
-      // Check for nearby facilities (only if facility detection is enabled)
-      if (!disableFacilityDetection) {
-        try {
-          const closestFacility = await findClosestFacility(latitude, longitude);
-          if (closestFacility) {
-            setMatchedFacility(closestFacility);
-            setShowFacilityCard(true);
-          } else {
-            setMatchedFacility(null);
-            setShowFacilityCard(false);
-          }
-        } catch (error) {
-          console.error('Error checking for nearby facilities:', error);
-        }
-      }
     } catch {
       Alert.alert('Error', 'Failed to get current location. Please try again.');
     } finally {
@@ -378,22 +394,18 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         // Keep coordinate-based address
       }
 
-      const newLocation: LocationData = {
-        latitude,
-        longitude,
-        address,
-      };
-
-      setSelectedLocation(newLocation);
-      setHasUserSelected(true);
-
       // Check for nearby facilities (only if facility detection is enabled)
+      let facilityId: string | undefined;
+      let facilityName: string | undefined;
+      
       if (!disableFacilityDetection) {
         try {
           const closestFacility = await findClosestFacility(latitude, longitude);
           if (closestFacility) {
             setMatchedFacility(closestFacility);
             setShowFacilityCard(true);
+            facilityId = closestFacility.id;
+            facilityName = closestFacility.facilityName;
           } else {
             setMatchedFacility(null);
             setShowFacilityCard(false);
@@ -402,6 +414,17 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
           console.error('Error checking for nearby facilities:', error);
         }
       }
+
+      const newLocation: LocationData = {
+        latitude,
+        longitude,
+        address,
+        facilityId,
+        facilityName,
+      };
+
+      setSelectedLocation(newLocation);
+      setHasUserSelected(true);
     } catch (error: any) {
       // Fallback to coordinates if reverse geocoding fails
       const errorMessage = error?.message || String(error);

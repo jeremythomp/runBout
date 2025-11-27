@@ -1,4 +1,5 @@
 import Button from "@/components/Button";
+import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
 import { Ionicons } from "@expo/vector-icons";
 import { getAuth, signOut } from "@react-native-firebase/auth";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
@@ -63,6 +64,7 @@ const Settings = () => {
   const [pushNotifications, setPushNotifications] = useState(true);
   const [emailNotifications, setEmailNotifications] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [termsModalVisible, setTermsModalVisible] = useState(false);
 
   const handleSignOut = useCallback(async () => {
     Alert.alert(
@@ -140,7 +142,7 @@ const Settings = () => {
   }, []);
 
   const handleTerms = useCallback(() => {
-    Alert.alert("Terms of Service", "Terms of service coming soon!");
+    setTermsModalVisible(true);
   }, []);
 
   return (
@@ -253,6 +255,12 @@ const Settings = () => {
           <Text className="text-xs text-gray-400">runBout v1.0.0</Text>
         </View>
       </ScrollView>
+
+      {/* Terms and Conditions Modal */}
+      <TermsAndConditionsModal
+        visible={termsModalVisible}
+        onClose={() => setTermsModalVisible(false)}
+      />
     </SafeAreaView>
   );
 };

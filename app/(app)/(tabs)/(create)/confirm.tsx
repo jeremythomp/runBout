@@ -142,7 +142,13 @@ const ConfirmEventCreation = () => {
     }
 
     try {
-      await createEvent(data);
+      // Extract facilityId from facilityOptions if present and add to root level
+      const eventDataToCreate = {
+        ...data,
+        facilityId: data.facilityOptions?.facilityId || data.facilityId,
+      };
+      
+      await createEvent(eventDataToCreate);
 
       // Navigate to the event created screen
       router.navigate("/(app)/eventCreated");

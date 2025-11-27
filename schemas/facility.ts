@@ -45,6 +45,13 @@ export interface FacilityFeature {
   quantity: number;
 }
 
+// Facility Admin
+export interface FacilityAdmin {
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
 // Zod schemas for validation
 export const facilityBasicInfoSchema = z.object({
   facilityName: z.string().min(1, "Facility name is required"),
@@ -91,6 +98,12 @@ export const facilityFeatureSchema = z.object({
   quantity: z.number().min(0, "Quantity must be 0 or greater"),
 });
 
+export const facilityAdminSchema = z.object({
+  firstName: z.string().min(1, "First name is required"),
+  lastName: z.string().min(1, "Last name is required"),
+  email: z.string().email("Valid email is required"),
+});
+
 // Type exports
 export type FacilityBasicInfoFormData = z.infer<typeof facilityBasicInfoSchema>;
 export type FacilityContactInfoFormData = z.infer<typeof facilityContactInfoSchema>;
@@ -98,4 +111,5 @@ export type OpeningHoursFormData = z.infer<typeof openingHoursSchema>;
 export type EquipmentRentalFormData = z.infer<typeof equipmentRentalSchema>;
 export type AmenityFormData = z.infer<typeof amenitySchema>;
 export type FacilityFeatureFormData = z.infer<typeof facilityFeatureSchema>;
+export type FacilityAdminFormData = z.infer<typeof facilityAdminSchema>;
 

@@ -60,6 +60,7 @@ const CreateEventForm: React.FC<CreateEventFormProps> = ({ onSubmit }) => {
         name: "",
         address: undefined, // Will be set when user selects location
       },
+      facilityId: undefined,
       startsAt: new Date(Date.now() + 30 * 60 * 1000), // 30 minutes from now
       endsAt: new Date(Date.now() + 90 * 60 * 1000), // 1.5 hours from now
       description: "",
@@ -428,9 +429,13 @@ const CreateEventForm: React.FC<CreateEventFormProps> = ({ onSubmit }) => {
           const handleLocationSelect = (locationData: any) => {
             onChange({
               coordinates: [locationData.latitude, locationData.longitude],
-              name: locationData.address || '',
+              name: locationData.facilityName || locationData.address || '',
               address: locationData.address
             });
+            // Also set facilityId if present
+            if (locationData.facilityId) {
+              setValue('facilityId', locationData.facilityId);
+            }
           };
 
           return (

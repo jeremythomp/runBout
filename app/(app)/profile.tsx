@@ -2,7 +2,8 @@ import AddFriendModal from "@/components/AddFriendModal";
 import Avatar from "@/components/Avatar";
 import EventCardMain from "@/components/EventCardMain";
 import EventDetailsModal from "@/components/EventDetailsModal";
-import FacilityProfileSection from "@/components/FacilityProfileSection";
+import FacilityProfileSection, { EditableField } from "@/components/FacilityProfileSection";
+import AdminAddModal from "@/components/modals/AdminAddModal";
 import AmenitiesEditModal from "@/components/modals/AmenitiesEditModal";
 import BasicInfoEditModal from "@/components/modals/BasicInfoEditModal";
 import ContactInfoEditModal from "@/components/modals/ContactInfoEditModal";
@@ -18,8 +19,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { getAuth } from "@react-native-firebase/auth";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, Image, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { Alert, FlatList, Image, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { doc, getFirestore, updateDoc } from "@react-native-firebase/firestore";
 
 const MONTHS = [
   "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
@@ -50,6 +52,7 @@ export default function ProfileScreen() {
   const [openingHoursModalVisible, setOpeningHoursModalVisible] = useState(false);
   const [amenitiesModalVisible, setAmenitiesModalVisible] = useState(false);
   const [equipmentModalVisible, setEquipmentModalVisible] = useState(false);
+  const [adminModalVisible, setAdminModalVisible] = useState(false);
   
   // Facility sections expanded states
   const [basicInfoExpanded, setBasicInfoExpanded] = useState(false);
@@ -57,6 +60,12 @@ export default function ProfileScreen() {
   const [openingHoursExpanded, setOpeningHoursExpanded] = useState(false);
   const [amenitiesExpanded, setAmenitiesExpanded] = useState(false);
   const [equipmentExpanded, setEquipmentExpanded] = useState(false);
+  const [adminsExpanded, setAdminsExpanded] = useState(false);
+  
+  // Equipment inline editing state
+  const [editingEquipmentIndex, setEditingEquipmentIndex] = useState<number | null>(null);
+  const [editingField, setEditingField] = useState<'cost' | 'quantity' | null>(null);
+  const [editingValue, setEditingValue] = useState<string>('');
 
   const friendsService = useMemo(() => new FriendsService(), []);
   
@@ -177,61 +186,190 @@ export default function ProfileScreen() {
     );
   };
 
+  // Equipment update handlers
+  const updateEquipmentInFirestore = async (updatedEquipment: any[]) => {
+    try {
+      const auth = getAuth();
+      const user = auth.currentUser;
+
+      if (!user) {
+        Alert.alert("Error", "No authenticated user found");
+        return;
+      }
+
+      const db = getFirestore();
+      await updateDoc(doc(db, "users", user.uid), {
+        equipment: updatedEquipment,
+        updatedAt: new Date(),
+      });
+
+      // Reload user data
+      await loadCurrentUser(true);
+    } catch (error) {
+      console.error("Error updating equipment:", error);
+      Alert.alert("Error", "Failed to update equipment. Please try again.");
+    }
+  };
+
+  const handleEquipmentCostChange = async (index: number, delta: number) => {
+    if (!currentUser?.equipment) return;
+    
+    const updated = [...currentUser.equipment];
+    updated[index].cost = Math.max(0, updated[index].cost + delta);
+    await updateEquipmentInFirestore(updated);
+  };
+
+  const handleEquipmentQuantityChange = async (index: number, delta: number) => {
+    if (!currentUser?.equipment) return;
+    
+    const updated = [...currentUser.equipment];
+    updated[index].quantity = Math.max(0, updated[index].quantity + delta);
+    await updateEquipmentInFirestore(updated);
+  };
+
+  const handleStartEditing = (index: number, field: 'cost' | 'quantity') => {
+    if (!currentUser?.equipment) return;
+    
+    setEditingEquipmentIndex(index);
+    setEditingField(field);
+    setEditingValue(
+      field === 'cost' 
+        ? currentUser.equipment[index].cost.toString()
+        : currentUser.equipment[index].quantity.toString()
+    );
+  };
+
+  const handleFinishEditing = async () => {
+    if (editingEquipmentIndex === null || !editingField || !currentUser?.equipment) return;
+
+    const updated = [...currentUser.equipment];
+    const numValue = parseFloat(editingValue);
+    
+    if (isNaN(numValue) || numValue < 0) {
+      // Reset to original value if invalid
+      setEditingEquipmentIndex(null);
+      setEditingField(null);
+      setEditingValue('');
+      return;
+    }
+
+    if (editingField === 'cost') {
+      updated[editingEquipmentIndex].cost = numValue;
+    } else {
+      updated[editingEquipmentIndex].quantity = Math.floor(numValue);
+    }
+
+    await updateEquipmentInFirestore(updated);
+    
+    setEditingEquipmentIndex(null);
+    setEditingField(null);
+    setEditingValue('');
+  };
+
+  const handleDeleteEquipment = async (index: number) => {
+    if (!currentUser?.equipment) return;
+
+    Alert.alert(
+      "Delete Equipment",
+      "Are you sure you want to delete this equipment item?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            const updated = currentUser.equipment.filter((_, i) => i !== index);
+            await updateEquipmentInFirestore(updated);
+          },
+        },
+      ]
+    );
+  };
+
   // Render facility profile
   const renderFacilityProfile = () => (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]">
-      <View className="flex-row items-center justify-between px-4">
-        <Text className="mb-4 text-2xl font-bold">Profile</Text>
-        <TouchableOpacity onPress={() => router.back()}>
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-6 pt-2 pb-2">
+        <Text style={{ fontFamily: 'Inter-Bold', fontWeight: '700', fontSize: 24, color: '#000000' }}>
+          Profile
+        </Text>
+        <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <Ionicons name="close" size={24} color="black" />
         </TouchableOpacity>
       </View>
 
-      <ScrollView className="flex-1 p-4">
-        {/* Large Avatar */}
-        <View className="mb-6 items-center">
-          <Avatar size={176} textSize={48} />
+      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+        {/* Avatar Section */}
+        <View className="items-center" style={{ marginTop: 16, marginBottom: 24 }}>
+          {/* Large Avatar - 128px as per Figma */}
+          <Avatar size={128} textSize={55} />
 
-          <View className="mt-4 flex-row items-center justify-center gap-x-2">
-            {/* Facility Name */}
-            <Text className="text-2xl font-semibold text-gray-800">
+          {/* Facility Name with Edit Icon */}
+          <View className="flex-row items-center justify-center mt-4" style={{ gap: 8 }}>
+            <Image
+              source={require("@/assets/images/icons/sports/Runbout_Icons__hockey.png")}
+              style={{ width: 16, height: 14, tintColor: '#00B0FF' }}
+              resizeMode="contain"
+            />
+            <Text style={{ 
+              fontFamily: 'Inter-Bold', 
+              fontWeight: '700', 
+              fontSize: 20, 
+              color: '#000000',
+              textAlign: 'center'
+            }}>
               {currentUser?.facilityName || fullName}
             </Text>
+            <TouchableOpacity 
+              onPress={() => setBasicInfoModalVisible(true)} 
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Image
+                source={getUiIcon("edit")}
+                style={{ width: 11, height: 11, tintColor: "#000000" }}
+                resizeMode="contain"
+              />
+            </TouchableOpacity>
           </View>
 
           {/* Member Since */}
-          <Text className="text-sm text-gray-500">{memberSince}</Text>
+          <Text style={{ 
+            fontFamily: 'Inter', 
+            fontWeight: '400', 
+            fontSize: 10, 
+            color: '#000000',
+            textAlign: 'center',
+            marginTop: 4
+          }}>
+            {memberSince}
+          </Text>
         </View>
 
         {/* Profile Sections */}
-        <View className="space-y-1">
+        <View style={{ marginTop: 16 }}>
           {/* Basic Info Section */}
           <FacilityProfileSection
             title="Basic Info"
             isExpanded={basicInfoExpanded}
             onToggle={() => setBasicInfoExpanded(!basicInfoExpanded)}
-            onEdit={() => setBasicInfoModalVisible(true)}
           >
-            <View className="space-y-3">
-              <View>
-                <Text className="text-xs font-bold text-gray-700">Facility Name</Text>
-                <Text className="mt-1 text-sm text-gray-800">
-                  {currentUser?.facilityName || "Not set"}
-                </Text>
-              </View>
-              <View>
-                <Text className="text-xs font-bold text-gray-700">Facility Type</Text>
-                <Text className="mt-1 text-sm text-gray-800">
-                  {currentUser?.facilityType || "Not set"}
-                </Text>
-              </View>
-              <View>
-                <Text className="text-xs font-bold text-gray-700">Description</Text>
-                <Text className="mt-1 text-sm text-gray-800">
-                  {currentUser?.description || "No description provided"}
-                </Text>
-              </View>
-            </View>
+            <EditableField
+              label="Facility Name"
+              value={currentUser?.facilityName}
+              onEdit={() => setBasicInfoModalVisible(true)}
+            />
+            <EditableField
+              label="Facility Type"
+              value={currentUser?.facilityType}
+              onEdit={() => setBasicInfoModalVisible(true)}
+            />
+            <EditableField
+              label="Description"
+              value={currentUser?.description || "No description provided"}
+              onEdit={() => setBasicInfoModalVisible(true)}
+              multiline
+            />
           </FacilityProfileSection>
 
           {/* Contact Info Section */}
@@ -239,28 +377,22 @@ export default function ProfileScreen() {
             title="Contact Info"
             isExpanded={contactInfoExpanded}
             onToggle={() => setContactInfoExpanded(!contactInfoExpanded)}
-            onEdit={() => setContactInfoModalVisible(true)}
           >
-            <View className="space-y-3">
-              <View>
-                <Text className="text-xs font-bold text-gray-700">Contact Person</Text>
-                <Text className="mt-1 text-sm text-gray-800">
-                  {currentUser?.primaryContact || "Not set"}
-                </Text>
-              </View>
-              <View>
-                <Text className="text-xs font-bold text-gray-700">Phone</Text>
-                <Text className="mt-1 text-sm text-gray-800">
-                  {currentUser?.phone || "Not set"}
-                </Text>
-              </View>
-              <View>
-                <Text className="text-xs font-bold text-gray-700">Email</Text>
-                <Text className="mt-1 text-sm text-gray-800">
-                  {currentUser?.email || "Not set"}
-                </Text>
-              </View>
-            </View>
+            <EditableField
+              label="Contact Person"
+              value={currentUser?.primaryContact}
+              onEdit={() => setContactInfoModalVisible(true)}
+            />
+            <EditableField
+              label="Phone"
+              value={currentUser?.phone}
+              onEdit={() => setContactInfoModalVisible(true)}
+            />
+            <EditableField
+              label="Email"
+              value={currentUser?.email}
+              onEdit={() => setContactInfoModalVisible(true)}
+            />
           </FacilityProfileSection>
 
           {/* Opening Hours Section */}
@@ -268,22 +400,68 @@ export default function ProfileScreen() {
             title="Opening Hours"
             isExpanded={openingHoursExpanded}
             onToggle={() => setOpeningHoursExpanded(!openingHoursExpanded)}
-            onEdit={() => setOpeningHoursModalVisible(true)}
           >
-            <View className="space-y-2">
+            <View>
               {currentUser?.openingHours && Object.keys(currentUser.openingHours).length > 0 ? (
-                Object.entries(currentUser.openingHours).map(([day, schedule]: [string, any]) => (
-                  <View key={day} className="flex-row justify-between py-2">
-                    <Text className="text-sm font-medium text-gray-700">{day}</Text>
-                    <Text className="text-sm text-gray-600">
-                      {schedule.isOpen
-                        ? `${schedule.openTime} - ${schedule.closeTime}`
-                        : "Closed"}
+                Object.entries(currentUser.openingHours).map(([day, schedule]: [string, any], index) => (
+                  <View 
+                    key={day} 
+                    className="flex-row justify-between items-center"
+                    style={{ paddingVertical: 8 }}
+                  >
+                    <Text style={{ 
+                      fontFamily: 'Inter', 
+                      fontWeight: '500', 
+                      fontSize: 14, 
+                      color: '#000000' 
+                    }}>
+                      {day}
                     </Text>
+                    <View className="flex-row items-center" style={{ gap: 8 }}>
+                      <Text style={{ 
+                        fontFamily: 'Inter', 
+                        fontWeight: '400', 
+                        fontSize: 14, 
+                        color: '#000000' 
+                      }}>
+                        {schedule.isOpen
+                          ? `${schedule.openTime} - ${schedule.closeTime}`
+                          : "Closed"}
+                      </Text>
+                      <TouchableOpacity 
+                        onPress={() => setOpeningHoursModalVisible(true)}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      >
+                        <Image
+                          source={getUiIcon("edit")}
+                          style={{ width: 11, height: 11, tintColor: "#000000" }}
+                          resizeMode="contain"
+                        />
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 ))
               ) : (
-                <Text className="text-sm text-gray-500">No hours set</Text>
+                <View className="flex-row justify-between items-center">
+                  <Text style={{ 
+                    fontFamily: 'Inter', 
+                    fontWeight: '400', 
+                    fontSize: 14, 
+                    color: '#6B7280' 
+                  }}>
+                    No hours set
+                  </Text>
+                  <TouchableOpacity 
+                    onPress={() => setOpeningHoursModalVisible(true)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <Image
+                      source={getUiIcon("edit")}
+                      style={{ width: 11, height: 11, tintColor: "#000000" }}
+                      resizeMode="contain"
+                    />
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
           </FacilityProfileSection>
@@ -293,64 +471,367 @@ export default function ProfileScreen() {
             title="Amenities"
             isExpanded={amenitiesExpanded}
             onToggle={() => setAmenitiesExpanded(!amenitiesExpanded)}
-            onEdit={() => setAmenitiesModalVisible(true)}
           >
-            <View className="space-y-2">
+            <View>
               {currentUser?.amenities && currentUser.amenities.length > 0 ? (
                 currentUser.amenities.map((amenity, index) => (
-                  <View key={index} className="flex-row items-center py-1">
-                    <View className="mr-2 h-2 w-2 rounded-full bg-[#00B0FF]" />
-                    <Text className="text-sm text-gray-800">{amenity}</Text>
+                  <View 
+                    key={index} 
+                    className="flex-row items-center justify-between"
+                    style={{ paddingVertical: 6 }}
+                  >
+                    <View className="flex-row items-center" style={{ gap: 8 }}>
+                      <View style={{ 
+                        width: 6, 
+                        height: 6, 
+                        borderRadius: 3, 
+                        backgroundColor: '#00B0FF' 
+                      }} />
+                      <Text style={{ 
+                        fontFamily: 'Inter', 
+                        fontWeight: '400', 
+                        fontSize: 14, 
+                        color: '#000000' 
+                      }}>
+                        {amenity}
+                      </Text>
+                    </View>
+                    <TouchableOpacity 
+                      onPress={() => setAmenitiesModalVisible(true)}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <Image
+                        source={getUiIcon("edit")}
+                        style={{ width: 11, height: 11, tintColor: "#000000" }}
+                        resizeMode="contain"
+                      />
+                    </TouchableOpacity>
                   </View>
                 ))
               ) : (
-                <Text className="text-sm text-gray-500">No amenities added</Text>
+                <View className="flex-row justify-between items-center">
+                  <Text style={{ 
+                    fontFamily: 'Inter', 
+                    fontWeight: '400', 
+                    fontSize: 14, 
+                    color: '#6B7280' 
+                  }}>
+                    No amenities added
+                  </Text>
+                  <TouchableOpacity 
+                    onPress={() => setAmenitiesModalVisible(true)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <Image
+                      source={getUiIcon("edit")}
+                      style={{ width: 11, height: 11, tintColor: "#000000" }}
+                      resizeMode="contain"
+                    />
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
           </FacilityProfileSection>
 
-          {/* Equipment Rentals Section */}
+          {/* Equipment Rentals & Costs Section */}
           <FacilityProfileSection
             title="Equipment Rentals & Costs"
             isExpanded={equipmentExpanded}
             onToggle={() => setEquipmentExpanded(!equipmentExpanded)}
-            onEdit={() => setEquipmentModalVisible(true)}
           >
-            <View className="space-y-3">
+            <View>
+              {/* Add Equipment Button */}
+              <TouchableOpacity
+                onPress={() => setEquipmentModalVisible(true)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: '#00B0FF',
+                  borderRadius: 8,
+                  paddingVertical: 8,
+                  marginBottom: 12,
+                }}
+              >
+                <Ionicons name="add" size={16} color="#FFFFFF" />
+                <Text style={{ fontFamily: 'Inter-SemiBold', fontSize: 12, color: '#FFFFFF', marginLeft: 4 }}>
+                  Add Equipment
+                </Text>
+              </TouchableOpacity>
+
               {currentUser?.equipment && currentUser.equipment.length > 0 ? (
                 currentUser.equipment.map((item, index) => (
-                  <View
-                    key={index}
-                    className="flex-row items-center justify-between rounded-lg border border-gray-200 bg-white p-3"
-                  >
-                    <View className="flex-1">
-                      <Text className="text-sm font-medium text-gray-800">{item.name}</Text>
-                      <Text className="mt-1 text-xs text-gray-600">Qty: {item.quantity}</Text>
-                    </View>
-                    <View className="items-end">
-                      <Text className="text-base font-bold text-gray-800">${item.cost}</Text>
-                      <View
-                        className={`mt-1 rounded-full px-2 py-1 ${
-                          item.available ? "bg-green-100" : "bg-red-100"
-                        }`}
-                      >
-                        <Text
-                          className={`text-xs font-semibold ${
-                            item.available ? "text-green-700" : "text-red-700"
-                          }`}
+                  <View key={index}>
+                    {index > 0 && (
+                      <View style={{ height: 1, backgroundColor: '#EBEFF2', width: 300, marginVertical: 2 }} />
+                    )}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: 10,
+                        height: 30,
+                        paddingLeft: 12,
+                        paddingRight: 12,
+                      }}
+                    >
+                      {/* Equipment Name with Edit Icon */}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, maxWidth: 140 }}>
+                        <Text 
+                          style={{ 
+                            fontFamily: 'Inter', 
+                            fontWeight: '400',
+                            fontSize: 14, 
+                            color: '#000000',
+                          }}
+                          numberOfLines={1}
                         >
-                          {item.available ? "Available" : "Unavailable"}
+                          {item.name}
                         </Text>
+                        <TouchableOpacity 
+                          onPress={() => setEquipmentModalVisible(true)}
+                          style={{ marginLeft: 6 }}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                          <Image
+                            source={getUiIcon("edit")}
+                            style={{ width: 11, height: 11, tintColor: "#000000" }}
+                            resizeMode="contain"
+                          />
+                        </TouchableOpacity>
                       </View>
+
+                      {/* Cost Controls */}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 'auto' }}>
+                        <TouchableOpacity
+                          onPress={() => handleEquipmentCostChange(index, -1)}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                          <Text style={{ fontFamily: 'Inter', fontSize: 11, color: '#000000' }}>-</Text>
+                        </TouchableOpacity>
+                        
+                        {editingEquipmentIndex === index && editingField === 'cost' ? (
+                          <TextInput
+                            value={editingValue}
+                            onChangeText={setEditingValue}
+                            onBlur={handleFinishEditing}
+                            onSubmitEditing={handleFinishEditing}
+                            keyboardType="numeric"
+                            autoFocus
+                            style={{ 
+                              fontFamily: 'Inter', 
+                              fontSize: 14, 
+                              color: '#000000',
+                              textAlign: 'center',
+                              minWidth: 40,
+                              marginHorizontal: 4,
+                            }}
+                          />
+                        ) : (
+                          <TouchableOpacity
+                            onPress={() => handleStartEditing(index, 'cost')}
+                            style={{ minWidth: 40, marginHorizontal: 4 }}
+                          >
+                            <Text style={{ 
+                              fontFamily: 'Inter', 
+                              fontSize: 14, 
+                              color: '#000000',
+                              textAlign: 'center',
+                            }}>
+                              ${item.cost}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                        
+                        <TouchableOpacity
+                          onPress={() => handleEquipmentCostChange(index, 1)}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                          <Text style={{ fontFamily: 'Inter', fontSize: 11, color: '#000000' }}>+</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* Quantity Controls */}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 16 }}>
+                        <TouchableOpacity
+                          onPress={() => handleEquipmentQuantityChange(index, -1)}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                          <Text style={{ fontFamily: 'Inter', fontSize: 11, color: '#000000' }}>-</Text>
+                        </TouchableOpacity>
+                        
+                        {editingEquipmentIndex === index && editingField === 'quantity' ? (
+                          <TextInput
+                            value={editingValue}
+                            onChangeText={setEditingValue}
+                            onBlur={handleFinishEditing}
+                            onSubmitEditing={handleFinishEditing}
+                            keyboardType="numeric"
+                            autoFocus
+                            style={{ 
+                              fontFamily: 'Inter', 
+                              fontSize: 14, 
+                              color: '#000000',
+                              textAlign: 'center',
+                              minWidth: 30,
+                              marginHorizontal: 4,
+                            }}
+                          />
+                        ) : (
+                          <TouchableOpacity
+                            onPress={() => handleStartEditing(index, 'quantity')}
+                            style={{ minWidth: 30, marginHorizontal: 4 }}
+                          >
+                            <Text style={{ 
+                              fontFamily: 'Inter', 
+                              fontSize: 14, 
+                              color: '#000000',
+                              textAlign: 'center',
+                            }}>
+                              {item.quantity}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                        
+                        <TouchableOpacity
+                          onPress={() => handleEquipmentQuantityChange(index, 1)}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                          <Text style={{ fontFamily: 'Inter', fontSize: 11, color: '#000000' }}>+</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* Delete Button */}
+                      <TouchableOpacity
+                        onPress={() => handleDeleteEquipment(index)}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        style={{ marginLeft: 12 }}
+                      >
+                        <View
+                          style={{
+                            width: 14,
+                            height: 14,
+                            borderRadius: 7,
+                            backgroundColor: '#DE3A3A',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Ionicons name="close" size={10} color="#FFFFFF" />
+                        </View>
+                      </TouchableOpacity>
                     </View>
                   </View>
                 ))
               ) : (
-                <Text className="text-sm text-gray-500">No equipment added</Text>
+                <Text style={{ 
+                  fontFamily: 'Inter', 
+                  fontWeight: '400', 
+                  fontSize: 14, 
+                  color: '#6B7280' 
+                }}>
+                  No equipment added
+                </Text>
+              )}
+            </View>
+          </FacilityProfileSection>
+
+          {/* Admins Section */}
+          <FacilityProfileSection
+            title="Admins"
+            isExpanded={adminsExpanded}
+            onToggle={() => setAdminsExpanded(!adminsExpanded)}
+          >
+            <View>
+              {/* Add Admin Button */}
+              <TouchableOpacity
+                onPress={() => setAdminModalVisible(true)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: '#00B0FF',
+                  borderRadius: 8,
+                  paddingVertical: 8,
+                  marginBottom: 12,
+                }}
+              >
+                <Ionicons name="add" size={16} color="#FFFFFF" />
+                <Text style={{ fontFamily: 'Inter-SemiBold', fontSize: 12, color: '#FFFFFF', marginLeft: 4 }}>
+                  Add Admin
+                </Text>
+              </TouchableOpacity>
+
+              {currentUser?.admins && currentUser.admins.length > 0 ? (
+                currentUser.admins.map((admin: any, index: number) => {
+                  // Get initials from first and last name
+                  const initials = `${admin.firstName?.charAt(0) || ''}${admin.lastName?.charAt(0) || ''}`.toUpperCase() || 'AD';
+                  const fullName = `${admin.firstName || ''} ${admin.lastName || ''}`.trim() || 'Admin';
+                  
+                  return (
+                    <View 
+                      key={index} 
+                      className="flex-row items-center justify-between"
+                      style={{ paddingVertical: 8 }}
+                    >
+                      <View className="flex-row items-center" style={{ gap: 12 }}>
+                        <View 
+                          style={{ 
+                            width: 32, 
+                            height: 32, 
+                            borderRadius: 16, 
+                            backgroundColor: '#00B0FF',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          <Text style={{ 
+                            fontFamily: 'Inter-Bold', 
+                            fontSize: 12, 
+                            color: '#FFFFFF' 
+                          }}>
+                            {initials}
+                          </Text>
+                        </View>
+                        <View>
+                          <Text style={{ 
+                            fontFamily: 'Inter', 
+                            fontWeight: '500', 
+                            fontSize: 14, 
+                            color: '#000000' 
+                          }}>
+                            {fullName}
+                          </Text>
+                          <Text style={{ 
+                            fontFamily: 'Inter', 
+                            fontWeight: '400', 
+                            fontSize: 10, 
+                            color: '#6B7280' 
+                          }}>
+                            {admin.email || 'No email'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })
+              ) : (
+                <Text style={{ 
+                  fontFamily: 'Inter', 
+                  fontWeight: '400', 
+                  fontSize: 14, 
+                  color: '#6B7280' 
+                }}>
+                  No admins added yet
+                </Text>
               )}
             </View>
           </FacilityProfileSection>
         </View>
+
+        {/* Bottom padding for scroll */}
+        <View style={{ height: 40 }} />
       </ScrollView>
 
       {/* Modals */}
@@ -386,6 +867,10 @@ export default function ProfileScreen() {
         visible={equipmentModalVisible}
         onClose={() => setEquipmentModalVisible(false)}
         initialData={currentUser?.equipment}
+      />
+      <AdminAddModal
+        visible={adminModalVisible}
+        onClose={() => setAdminModalVisible(false)}
       />
     </SafeAreaView>
   );
@@ -634,7 +1119,7 @@ export default function ProfileScreen() {
                         event={item} 
                         size="small"
                         index={index}
-                        onPress={() => handleEventPress(item)} 
+                        onPress={handleEventPress} 
                       />
                     )}
                   />

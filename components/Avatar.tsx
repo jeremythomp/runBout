@@ -1,3 +1,4 @@
+import { useIsFacility } from '@/stores/userStore';
 import { getUserInitials } from '@/utils/userHelpers';
 import { FirebaseAuthTypes, getAuth } from '@react-native-firebase/auth';
 import { useEffect, useState } from 'react';
@@ -16,7 +17,7 @@ interface AvatarProps {
 export default function Avatar({
   size = 128,
   textSize = 32,
-  backgroundColor = '#00B0FF',
+  backgroundColor,
   textColor = 'white',
   borderRadius,
   user: propUser,
@@ -25,6 +26,10 @@ export default function Avatar({
   const [user, setUser] = useState<FirebaseAuthTypes.User | null>(propUser || null);
   const [imageError, setImageError] = useState(false);
   const [imageKey, setImageKey] = useState(0); // Add key to force image refresh
+  const isFacility = useIsFacility();
+  
+  // Use black background for facilities, blue for individuals (unless explicitly overridden)
+  const resolvedBackgroundColor = backgroundColor ?? (isFacility ? '#000000' : '#00B0FF');
 
   useEffect(() => {
     if (!propUser) {
@@ -77,7 +82,7 @@ export default function Avatar({
         avatarSize,
         {
           borderRadius: radius,
-          backgroundColor,
+          backgroundColor: resolvedBackgroundColor,
           justifyContent: 'center',
           alignItems: 'center',
         },

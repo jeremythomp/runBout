@@ -2,6 +2,7 @@
 /* eslint-disable import/no-named-as-default */
 import Button from "@/components/Button";
 import SocialCard from "@/components/SocialCard";
+import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
 import { LoginFormData, loginSchema } from "@/schemas/auth";
 import { getSocialIcon, getUiIcon } from "@/utils/icons";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -13,7 +14,6 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-    Alert,
     Dimensions,
     Image,
     ImageBackground,
@@ -29,6 +29,9 @@ import {
 const Page = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+  const [termsModalVisible, setTermsModalVisible] = useState(false);
   const { width, height } = Dimensions.get("window");
 
   useEffect(() => {
@@ -56,7 +59,61 @@ const Page = () => {
     setShowPassword(!showPassword);
   };
 
+  // Helper function to format error messages to be more human-readable
+  const formatErrorMessage = (error: any): string => {
+    // If error is a string, try to clean it up
+    if (typeof error === 'string') {
+      // Remove technical error codes like [auth/internal-error]
+      return error.replace(/\[auth\/[^\]]+\]\s*/g, '').trim();
+    }
+    
+    // If error has a message, clean it up
+    if (error?.message) {
+      return error.message.replace(/\[auth\/[^\]]+\]\s*/g, '').trim();
+    }
+    
+    return 'An unexpected error occurred. Please try again.';
+  };
+
+  // Helper function to check if error is a user cancellation
+  const isCancellationError = (error: any): boolean => {
+    if (!error) return true;
+    
+    // Check for known cancellation codes
+    const cancellationCodes = [
+      'sign_in_cancelled',
+      'sign_in_required',
+      '10', // Numeric code for cancellation
+    ];
+    
+    if (error.code && cancellationCodes.includes(error.code.toString())) {
+      return true;
+    }
+    
+    // Check if error message indicates cancellation
+    const errorMessage = error.message?.toLowerCase() || '';
+    if (errorMessage.includes('cancelled') || errorMessage.includes('canceled')) {
+      return true;
+    }
+    
+    // For auth/internal-error, check if it might be a cancellation
+    // This is a heuristic - if the message is very generic, it might be cancellation
+    if (error.code === 'auth/internal-error') {
+      const message = error.message?.toLowerCase() || '';
+      // If it's just the generic "internal error" message, it might be cancellation
+      if (message.includes('internal error') && message.length < 50) {
+        return true;
+      }
+    }
+    
+    return false;
+  };
+
   const handleLogin = async (data: LoginFormData) => {
+    // Clear any previous errors
+    setLoginError(null);
+    setGoogleError(null);
+    
     try {
       const auth = getAuth();
       const userCredential = await signInWithEmailAndPassword(
@@ -73,30 +130,37 @@ const Page = () => {
       
       let errorMessage = "An error occurred during login. Please try again.";
       
-      switch (error.code) {
-        case 'auth/user-not-found':
-          errorMessage = "No account found with this email address.";
-          break;
-        case 'auth/wrong-password':
-          errorMessage = "Incorrect password. Please try again.";
-          break;
-        case 'auth/invalid-email':
-          errorMessage = "Please enter a valid email address.";
-          break;
-        case 'auth/user-disabled':
-          errorMessage = "This account has been disabled.";
-          break;
-        case 'auth/too-many-requests':
-          errorMessage = "Too many failed login attempts. Please try again later.";
-          break;
-        case 'auth/network-request-failed':
-          errorMessage = "Network error. Please check your connection and try again.";
-          break;
-        default:
-          errorMessage = error.message || errorMessage;
+      if (error?.code) {
+        switch (error.code) {
+          case 'auth/user-not-found':
+            errorMessage = "No account found with this email address.";
+            break;
+          case 'auth/wrong-password':
+            errorMessage = "Incorrect password. Please try again.";
+            break;
+          case 'auth/invalid-email':
+            errorMessage = "Please enter a valid email address.";
+            break;
+          case 'auth/user-disabled':
+            errorMessage = "This account has been disabled.";
+            break;
+          case 'auth/too-many-requests':
+            errorMessage = "Too many failed login attempts. Please try again later.";
+            break;
+          case 'auth/network-request-failed':
+            errorMessage = "Network error. Please check your connection and try again.";
+            break;
+          case 'auth/internal-error':
+            errorMessage = "An internal error occurred. Please try again.";
+            break;
+          default:
+            errorMessage = formatErrorMessage(error);
+        }
+      } else {
+        errorMessage = formatErrorMessage(error);
       }
       
-      Alert.alert("Login Failed", errorMessage);
+      setLoginError(errorMessage);
     }
   };
 
@@ -105,18 +169,28 @@ const Page = () => {
   };
 
   const handleGoogleSignIn = async () => {
+    // Clear any previous errors
+    setLoginError(null);
+    setGoogleError(null);
+    setGoogleLoading(true);
+    
     try {
-      setGoogleLoading(true);
-      
       // Check if device supports Google Play Services
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
       
       // Get user info from Google
       const userInfo = await GoogleSignin.signIn();
       
+      // Check if user cancelled or if idToken is missing
+      if (!userInfo || !userInfo.data?.idToken) {
+        // User cancelled sign-in, silently return
+        setGoogleLoading(false);
+        return;
+      }
+      
       // Create a Google credential with the token
       const googleCredential = GoogleAuthProvider.credential(
-        userInfo.data?.idToken || null
+        userInfo.data.idToken
       );
       
       // Sign-in the user with the credential
@@ -160,15 +234,23 @@ const Page = () => {
         
       } catch (firestoreError) {
         console.error('Error handling user document:', firestoreError);
-        Alert.alert('Warning', 'Signed in successfully but failed to save user data.');
+        setGoogleError('Signed in successfully but failed to save user data.');
       }
       
     } catch (error: any) {
+      // Handle user cancellation gracefully (don't show error or log if user cancels)
+      if (isCancellationError(error)) {
+        // User cancelled sign-in, silently return without showing error
+        setGoogleLoading(false);
+        return;
+      }
+      
+      // Only log non-cancellation errors
       console.error('Google Sign-In Error:', error);
       
       let errorMessage = 'Google sign-in failed. Please try again.';
       
-      if (error.code) {
+      if (error?.code) {
         switch (error.code) {
           case 'auth/account-exists-with-different-credential':
             errorMessage = 'An account exists with this email using a different sign-in method.';
@@ -179,12 +261,17 @@ const Page = () => {
           case 'auth/user-disabled':
             errorMessage = 'This account has been disabled.';
             break;
+          case 'auth/internal-error':
+            errorMessage = 'An error occurred during sign-in. Please try again.';
+            break;
           default:
-            errorMessage = error.message || errorMessage;
+            errorMessage = formatErrorMessage(error);
         }
+      } else {
+        errorMessage = formatErrorMessage(error);
       }
       
-      Alert.alert('Google Sign-In Failed', errorMessage);
+      setGoogleError(errorMessage);
     } finally {
       setGoogleLoading(false);
     }
@@ -218,7 +305,13 @@ const Page = () => {
               <View>
                 <TextInput
                   className="mb-2 mt-4 h-12 rounded-xl bg-white px-6 py-1 text-xl"
-                  onChangeText={onChange}
+                  onChangeText={(text) => {
+                    onChange(text);
+                    // Clear login error when user starts typing
+                    if (loginError) {
+                      setLoginError(null);
+                    }
+                  }}
                   value={value}
                   placeholder="Email"
                   keyboardType="email-address"
@@ -238,7 +331,13 @@ const Page = () => {
                 <View className="relative">
                   <TextInput
                     className="h-12 rounded-xl bg-white px-6 py-1 pr-12 text-xl"
-                    onChangeText={onChange}
+                    onChangeText={(text) => {
+                      onChange(text);
+                      // Clear login error when user starts typing
+                      if (loginError) {
+                        setLoginError(null);
+                      }
+                    }}
                     value={value}
                     placeholder="Password"
                     secureTextEntry={!showPassword}
@@ -285,6 +384,14 @@ const Page = () => {
             loading={isSubmitting}
             className="mb-4 h-12 w-full"
           />
+          {/* Inline error display for login errors */}
+          {loginError && (
+            <Text className="mb-2 text-center text-red-500">{loginError}</Text>
+          )}
+          {/* Inline error display for Google sign-in errors */}
+          {googleError && (
+            <Text className="mb-2 text-center text-red-500">{googleError}</Text>
+          )}
           <View className="mt-8 w-full flex-row items-center justify-around">
             <TouchableOpacity
               onPress={handleGoogleSignIn}
@@ -332,7 +439,18 @@ const Page = () => {
               <Text className="text-lg text-[#00B0FF]">Sign Up</Text>
             </TouchableOpacity>
           </View>
+          <View className="mt-4 items-center">
+            <TouchableOpacity onPress={() => setTermsModalVisible(true)}>
+              <Text className="text-sm text-[#00B0FF] underline">Terms of Service</Text>
+            </TouchableOpacity>
+          </View>
         </KeyboardAvoidingView>
+
+        {/* Terms and Conditions Modal */}
+        <TermsAndConditionsModal
+          visible={termsModalVisible}
+          onClose={() => setTermsModalVisible(false)}
+        />
       </SafeAreaView>
     </ImageBackground>
   );

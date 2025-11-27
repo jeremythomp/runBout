@@ -67,6 +67,7 @@ export interface Event {
   currentParticipants?: number;
   participants?: string[];
   likedBy?: string[]; // Array of user IDs who liked this event
+  facilityId?: string; // Optional facility ID if event is hosted at a registered facility
 }
 
 /**
@@ -101,6 +102,7 @@ export const getPublicEvents = async (): Promise<Event[]> => {
         currentParticipants: data.participants?.length || 0,
         participants: data.participants || [],
         likedBy: data.likedBy || [],
+        facilityId: data.facilityId,
       });
     });
     
@@ -147,6 +149,7 @@ export const getUserEvents = async (): Promise<Event[]> => {
         currentParticipants: data.participants?.length || 0,
         participants: data.participants || [],
         likedBy: data.likedBy || [],
+        facilityId: data.facilityId,
       });
     });
     
@@ -193,6 +196,7 @@ export const getUserJoinedEvents = async (): Promise<Event[]> => {
         currentParticipants: data.participants?.length || 0,
         participants: data.participants || [],
         likedBy: data.likedBy || [],
+        facilityId: data.facilityId,
       });
     });
     
@@ -263,6 +267,7 @@ export const getCommunityEventsBySports = async (userSports: string[]): Promise<
           currentParticipants: data.participants?.length || 0,
           participants: data.participants || [],
           likedBy: data.likedBy || [],
+          facilityId: data.facilityId,
         });
       }
     });
@@ -320,6 +325,7 @@ export const getEventsToJoin = async (userSports: string[], excludeUserId: strin
           currentParticipants: data.participants?.length || 0,
           participants: data.participants || [],
           likedBy: data.likedBy || [],
+          facilityId: data.facilityId,
         });
       }
     });
@@ -330,6 +336,124 @@ export const getEventsToJoin = async (userSports: string[], excludeUserId: strin
     return events;
   } catch (error) {
     console.error("Error getting events to join:", error);
+    throw error;
+  }
+};
+
+/**
+ * Get events hosted at a specific facility by facilityId
+ */
+export const getEventsByFacilityId = async (facilityId: string): Promise<Event[]> => {
+  try {
+    const eventsRef = collection(db, "events");
+    const facilityEventsQuery = query(eventsRef, where("facilityId", "==", facilityId));
+    
+    const querySnapshot = await getDocs(facilityEventsQuery);
+    
+    const events: Event[] = [];
+    querySnapshot.forEach((doc) => {
+      const data = doc.data();
+      events.push({
+        id: doc.id,
+        name: data.name,
+        type: data.type,
+        location: data.location,
+        startsAt: safeToDate(data.startsAt),
+        endsAt: safeToDate(data.endsAt),
+        description: data.description,
+        maxParticipants: data.maxParticipants,
+        visibility: data.visibility,
+        createdByUserId: data.createdByUserId,
+        createdAt: safeToDate(data.createdAt),
+        updatedAt: safeToDate(data.updatedAt),
+        currentParticipants: data.participants?.length || 0,
+        participants: data.participants || [],
+        likedBy: data.likedBy || [],
+        facilityId: data.facilityId,
+      });
+    });
+    
+    return events;
+  } catch (error) {
+    console.error("Error getting events by facility ID:", error);
+    throw error;
+  }
+};
+
+/**
+ * Get all events for a facility (events created by facility + events hosted at facility)
+ * @param facilityUserId - The user ID of the facility account
+ * @param facilityId - The facility's document ID (same as facilityUserId for facility accounts)
+ */
+export const getFacilityEvents = async (facilityUserId: string, facilityId: string): Promise<Event[]> => {
+  try {
+    // Get events created by the facility user
+    const eventsRef = collection(db, "events");
+    const createdByFacilityQuery = query(eventsRef, where("createdByUserId", "==", facilityUserId));
+    
+    // Get events hosted at the facility
+    const hostedAtFacilityQuery = query(eventsRef, where("facilityId", "==", facilityId));
+    
+    // Execute both queries in parallel
+    const [createdSnapshot, hostedSnapshot] = await Promise.all([
+      getDocs(createdByFacilityQuery),
+      getDocs(hostedAtFacilityQuery)
+    ]);
+    
+    // Use a Map to deduplicate events (an event created by facility at their facility would appear in both)
+    const eventMap = new Map<string, Event>();
+    
+    // Process events created by facility
+    createdSnapshot.forEach((doc) => {
+      const data = doc.data();
+      eventMap.set(doc.id, {
+        id: doc.id,
+        name: data.name,
+        type: data.type,
+        location: data.location,
+        startsAt: safeToDate(data.startsAt),
+        endsAt: safeToDate(data.endsAt),
+        description: data.description,
+        maxParticipants: data.maxParticipants,
+        visibility: data.visibility,
+        createdByUserId: data.createdByUserId,
+        createdAt: safeToDate(data.createdAt),
+        updatedAt: safeToDate(data.updatedAt),
+        currentParticipants: data.participants?.length || 0,
+        participants: data.participants || [],
+        likedBy: data.likedBy || [],
+        facilityId: data.facilityId,
+      });
+    });
+    
+    // Process events hosted at facility (will not duplicate if already in map)
+    hostedSnapshot.forEach((doc) => {
+      if (!eventMap.has(doc.id)) {
+        const data = doc.data();
+        eventMap.set(doc.id, {
+          id: doc.id,
+          name: data.name,
+          type: data.type,
+          location: data.location,
+          startsAt: safeToDate(data.startsAt),
+          endsAt: safeToDate(data.endsAt),
+          description: data.description,
+          maxParticipants: data.maxParticipants,
+          visibility: data.visibility,
+          createdByUserId: data.createdByUserId,
+          createdAt: safeToDate(data.createdAt),
+          updatedAt: safeToDate(data.updatedAt),
+          currentParticipants: data.participants?.length || 0,
+          participants: data.participants || [],
+          likedBy: data.likedBy || [],
+          facilityId: data.facilityId,
+        });
+      }
+    });
+    
+    return Array.from(eventMap.values());
+  } catch (error) {
+    console.error("Error getting facility events:", error);
     throw error;
   }
 };
@@ -367,6 +491,7 @@ export const getEventById = async (eventId: string): Promise<Event | null> => {
       currentParticipants: data.participants?.length || 0,
       participants: data.participants || [],
       likedBy: data.likedBy || [],
+      facilityId: data.facilityId,
     };
   } catch (error) {
     console.error("Error getting event by ID:", error);
@@ -473,6 +598,7 @@ export class EventService {
         visibility: eventData.visibility,
         participants: eventData.participants || [],
         likedBy: [], // Initialize empty likes array
+        facilityId: eventData.facilityId || null, // Include facilityId if provided
         createdByUserId: user.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

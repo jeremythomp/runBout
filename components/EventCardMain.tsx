@@ -12,7 +12,7 @@ interface EventCardMainProps {
   index?: number;
   borderColor?: string;
   iconColor?: string;
-  onPress?: () => void;
+  onPress?: (event: Event) => void;
   showSpacesLeft?: boolean;
 }
 
@@ -173,7 +173,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
   if (size === "small") {
     const backgroundColor = index % 2 === 0 ? "#51F582" : "#53E8F9";
     return (
-      <TouchableOpacity onPress={onPress} activeOpacity={0.8} style={{ width: '100%' }}>
+      <TouchableOpacity onPress={() => onPress?.(event)} activeOpacity={0.8} style={{ width: '100%' }}>
         <View
           className="rounded-[10px] p-2.5"
           style={{ 
@@ -258,7 +258,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
     
     return (
       <View className="mr-4 flex-row">
-        <TouchableOpacity onPress={onPress} activeOpacity={0.8} className="flex-1">
+        <TouchableOpacity onPress={() => onPress?.(event)} activeOpacity={0.8} className="flex-1">
           <View 
             className="h-[108] w-full rounded-xl border-2 bg-white p-3"
             style={{ borderColor: borderColor || defaultBorderColor }}
@@ -391,7 +391,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
 
   // Large size (default)
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.8}>
+    <TouchableOpacity onPress={() => onPress?.(event)} activeOpacity={0.8}>
       <View className="mr-4 h-[180] w-[332] rounded-xl border-2 border-[#00B0FF] bg-white p-4">
       <View className="flex-row items-center justify-between">
         <Image

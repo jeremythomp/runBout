@@ -1,5 +1,6 @@
 import "@/global.css";
 import { useInitializeSports } from "@/stores/sportsStore";
+import { useUserStore, getInitials, User } from "@/stores/userStore";
 import { FirebaseAuthTypes, getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import {
@@ -48,24 +49,66 @@ export default function RootLayout() {
     if (initializing) return;
     
     if (!user) {
+      // Clear userStore when user logs out
+      useUserStore.getState().setCurrentUser(null);
       router.replace("/(auth)");
     } else {
       checkOnboardingStatus(user);
     }
   }, [user, initializing]);
 
-  const checkOnboardingStatus = async (user: FirebaseAuthTypes.User) => {
+  const checkOnboardingStatus = async (firebaseUser: FirebaseAuthTypes.User) => {
     try {
       const db = getFirestore();
-      const userDoc = await getDoc(doc(db, "users", user.uid));
+      const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
       
       if (userDoc.exists()) {
         const userData = userDoc.data();
+        
+        // Populate userStore with fetched data before navigation
+        // This ensures useIsFacility() returns correct value immediately
+        const isFacility = userData?.isFacility || false;
+        const displayName = isFacility 
+          ? userData?.facilityName || 'Unknown Facility'
+          : userData?.displayName || (userData?.firstName && userData?.lastName 
+            ? `${userData.firstName} ${userData.lastName}`.trim() 
+            : 'Unknown User');
+        
+        const storeUser: User = {
+          id: userDoc.id,
+          displayName: displayName,
+          initials: getInitials(displayName),
+          email: userData?.email || '',
+          firstName: userData?.firstName || '',
+          lastName: userData?.lastName || '',
+          profilePicture: userData?.profilePicture || '',
+          selectedSports: userData?.selectedSports || [],
+          createdAt: userData?.createdAt?.toDate?.() || new Date(),
+          updatedAt: userData?.updatedAt?.toDate?.() || new Date(),
+          isFacility: isFacility,
+          accountType: userData?.accountType || (isFacility ? 'facility' : 'individual'),
+          // Facility-specific fields
+          facilityName: userData?.facilityName || '',
+          facilityType: userData?.facilityType || '',
+          primaryContact: userData?.primaryContact || '',
+          address: userData?.address || '',
+          phone: userData?.phone || '',
+          businessRegistrationNumber: userData?.businessRegistrationNumber || '',
+          description: userData?.description || '',
+          openingHours: userData?.openingHours || {},
+          amenities: userData?.amenities || [],
+          equipment: userData?.equipment || [],
+          facilityFeatures: userData?.facilityFeatures || [],
+        };
+        
+        // Set the user in store BEFORE navigating
+        useUserStore.getState().setCurrentUser(storeUser);
+        
         if (userData?.onboardingCompleted) {
           router.replace("/(app)/(tabs)/(home)");
         } else {
           // Check if this is a facility account
-          if (userData?.isFacility || userData?.accountType === 'facility') {
+          if (isFacility || userData?.accountType === 'facility') {
             // Check onboarding step
             const step = userData?.onboardingStep || 1;
             if (step === 1) {
@@ -80,10 +123,13 @@ export default function RootLayout() {
           }
         }
       } else {
+        // Clear user store if no user document exists
+        useUserStore.getState().setCurrentUser(null);
         router.replace("/(onboarding)");
       }
     } catch (error) {
       console.error("Error checking onboarding status:", error);
+      useUserStore.getState().setCurrentUser(null);
       router.replace("/(onboarding)");
     }
   };

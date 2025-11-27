@@ -5,7 +5,7 @@ import Header from "@/components/Header";
 import { useUserWelcome } from "@/hooks/useUserWelcome";
 import { Event, getEventsToJoin } from "@/services/EventService";
 import { useCommunityEvents, useLoadAllEvents, useUserCreatedEvents, useUserJoinedEvents } from "@/stores/eventStore";
-import { useCurrentUser } from "@/stores/userStore";
+import { useCurrentUser, useIsFacility } from "@/stores/userStore";
 import { Ionicons } from "@expo/vector-icons";
 import { getAuth } from "@react-native-firebase/auth";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -17,13 +17,14 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+import FacilityHomeScreen from "./facility";
 
 const MONTHS = [
   "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
   "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
 ];
 
-const Page = () => {
+const IndividualHomeScreen = () => {
   const { firstName, greeting } = useUserWelcome();
   
   // Event states
@@ -203,8 +204,8 @@ const Page = () => {
 
         {/* Tabs Section */}
         <View className="mt-6 px-6">
-          <View className="flex-row items-center justify-between border-b border-[#969696] pb-3">
-            <View className="relative flex-row items-center gap-8">
+          <View className="relative">
+            <View className="flex-row items-center gap-8 pb-3">
               {Object.keys(TAB_CONFIG).map((tab) => (
                 <TabButton
                   key={tab}
@@ -213,12 +214,14 @@ const Page = () => {
                   onPress={updateActiveTab}
                 />
               ))}
-              {/* Animated underline for active tab */}
-              <Animated.View 
-                className="absolute -bottom-1 h-1 rounded-xl bg-[#3ADE53]"
-                style={animatedIndicatorStyle}
-              />
             </View>
+            {/* Gray separator line */}
+            <View className="h-px bg-[#969696]" />
+            {/* Green indicator - positioned on top of gray line */}
+            <Animated.View 
+              className="absolute bottom-0 h-1 rounded-full bg-[#3ADE53]"
+              style={[animatedIndicatorStyle, { transform: [{ translateY: 2 }] }]}
+            />
           </View>
         </View>
 
@@ -507,6 +510,17 @@ const Page = () => {
       </ScrollView>
     </SafeAreaView>
   );
+};
+
+const Page = () => {
+  const isFacility = useIsFacility();
+  
+  // Conditionally render facility or individual home screen
+  if (isFacility) {
+    return <FacilityHomeScreen />;
+  }
+  
+  return <IndividualHomeScreen />;
 };
 
 export default Page;

@@ -26,6 +26,7 @@ export const createEventSchema = z.object({
     required_error: "Event visibility is required",
   }),
   participants: z.array(z.string()),
+  facilityId: z.string().optional(),
 }).refine((data) => data.endsAt > data.startsAt, {
   message: "End time must be after start time",
   path: ["endsAt"],

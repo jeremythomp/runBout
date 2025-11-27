@@ -8,7 +8,15 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Dimensions,
 } from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  Easing,
+  runOnJS,
+} from "react-native-reanimated";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getAuth } from "@react-native-firebase/auth";
@@ -17,6 +25,8 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { openingHoursSchema, OpeningHoursFormData, DaySchedule } from "@/schemas/facility";
 import { useUserStore } from "@/stores/userStore";
+
+const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 interface OpeningHoursEditModalProps {
   visible: boolean;
@@ -32,12 +42,17 @@ export default function OpeningHoursEditModal({
   initialData,
 }: OpeningHoursEditModalProps) {
   const [loading, setLoading] = useState(false);
+  const [internalVisible, setInternalVisible] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [tempTime, setTempTime] = useState(new Date());
   const [currentPickerDay, setCurrentPickerDay] = useState("");
   const [currentPickerType, setCurrentPickerType] = useState<"open" | "close">("open");
   
   const loadCurrentUser = useUserStore(state => state.loadCurrentUser);
+
+  // Animation values
+  const backdropOpacity = useSharedValue(0);
+  const slideOffset = useSharedValue(SCREEN_HEIGHT);
 
   const defaultSchedule = DAYS.reduce((acc, day) => {
     acc[day] = { isOpen: false, openTime: "09:00 AM", closeTime: "05:00 PM" };
@@ -51,11 +66,37 @@ export default function OpeningHoursEditModal({
 
   const schedule = watch();
 
+  // Handle open/close animations
+  useEffect(() => {
+    if (visible) {
+      setInternalVisible(true);
+      backdropOpacity.value = withTiming(1, { duration: 250, easing: Easing.out(Easing.ease) });
+      slideOffset.value = withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) });
+    } else {
+      backdropOpacity.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.ease) });
+      slideOffset.value = withTiming(SCREEN_HEIGHT, { 
+        duration: 250, 
+        easing: Easing.in(Easing.cubic) 
+      }, () => {
+        runOnJS(setInternalVisible)(false);
+      });
+    }
+  }, [visible, backdropOpacity, slideOffset]);
+
   useEffect(() => {
     if (visible && initialData) {
       reset(initialData);
     }
   }, [visible, initialData, reset]);
+
+  // Animated styles
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
+  }));
+
+  const contentStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: slideOffset.value }],
+  }));
 
   const formatTime = (date: Date): string => {
     const hours = date.getHours();
@@ -187,15 +228,42 @@ export default function OpeningHoursEditModal({
     );
   };
 
+  if (!internalVisible) return null;
+
   return (
     <Modal
-      visible={visible}
-      animationType="slide"
+      visible={internalVisible}
+      animationType="none"
       transparent={true}
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-end bg-black/50">
-        <View className="max-h-[90%] rounded-t-3xl bg-white">
+      <View className="flex-1 justify-end">
+        {/* Animated Backdrop */}
+        <Animated.View 
+          style={[
+            { 
+              position: 'absolute', 
+              top: 0, 
+              left: 0, 
+              right: 0, 
+              bottom: 0, 
+              backgroundColor: 'rgba(0,0,0,0.5)' 
+            },
+            backdropStyle
+          ]}
+        >
+          <TouchableOpacity 
+            style={{ flex: 1 }} 
+            activeOpacity={1} 
+            onPress={onClose}
+          />
+        </Animated.View>
+
+        {/* Animated Content */}
+        <Animated.View 
+          style={[{ maxHeight: '90%' }, contentStyle]}
+          className="rounded-t-3xl bg-white"
+        >
           {/* Header */}
           <View className="flex-row items-center justify-between border-b border-gray-200 px-6 py-4">
             <Text className="text-xl font-bold text-gray-800">
@@ -230,7 +298,7 @@ export default function OpeningHoursEditModal({
               )}
             </TouchableOpacity>
           </View>
-        </View>
+        </Animated.View>
       </View>
 
       {/* Time Picker */}

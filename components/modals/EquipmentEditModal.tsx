@@ -7,6 +7,7 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -16,6 +17,15 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  Easing,
+  runOnJS,
+} from "react-native-reanimated";
+
+const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 interface EquipmentEditModalProps {
   visible: boolean;
@@ -29,6 +39,7 @@ export default function EquipmentEditModal({
   initialData = [],
 }: EquipmentEditModalProps) {
   const [loading, setLoading] = useState(false);
+  const [internalVisible, setInternalVisible] = useState(false);
   const [equipment, setEquipment] = useState<EquipmentRental[]>(initialData);
   const [newEquipment, setNewEquipment] = useState({
     name: "",
@@ -38,12 +49,44 @@ export default function EquipmentEditModal({
   
   const loadCurrentUser = useUserStore(state => state.loadCurrentUser);
 
+  // Animation values
+  const backdropOpacity = useSharedValue(0);
+  const slideOffset = useSharedValue(SCREEN_HEIGHT);
+
+  // Handle open/close animations
+  useEffect(() => {
+    if (visible) {
+      setInternalVisible(true);
+      // Animate in
+      backdropOpacity.value = withTiming(1, { duration: 250, easing: Easing.out(Easing.ease) });
+      slideOffset.value = withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) });
+    } else {
+      // Animate out
+      backdropOpacity.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.ease) });
+      slideOffset.value = withTiming(SCREEN_HEIGHT, { 
+        duration: 250, 
+        easing: Easing.in(Easing.cubic) 
+      }, () => {
+        runOnJS(setInternalVisible)(false);
+      });
+    }
+  }, [visible, backdropOpacity, slideOffset]);
+
   useEffect(() => {
     if (visible) {
       setEquipment(initialData);
       setNewEquipment({ name: "", cost: "", quantity: "1" });
     }
   }, [visible, initialData]);
+
+  // Animated styles
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
+  }));
+
+  const contentStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: slideOffset.value }],
+  }));
 
   const handleAddEquipment = () => {
     if (newEquipment.name.trim() && newEquipment.cost) {
@@ -109,10 +152,12 @@ export default function EquipmentEditModal({
     }
   };
 
+  if (!internalVisible) return null;
+
   return (
     <Modal
-      visible={visible}
-      animationType="slide"
+      visible={internalVisible}
+      animationType="none"
       transparent={true}
       onRequestClose={onClose}
     >
@@ -120,8 +165,33 @@ export default function EquipmentEditModal({
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="flex-1"
       >
-        <View className="flex-1 justify-end bg-black/50">
-          <View className="max-h-[90%] rounded-t-3xl bg-white">
+        <View className="flex-1 justify-end">
+          {/* Animated Backdrop */}
+          <Animated.View 
+            style={[
+              { 
+                position: 'absolute', 
+                top: 0, 
+                left: 0, 
+                right: 0, 
+                bottom: 0, 
+                backgroundColor: 'rgba(0,0,0,0.5)' 
+              },
+              backdropStyle
+            ]}
+          >
+            <TouchableOpacity 
+              style={{ flex: 1 }} 
+              activeOpacity={1} 
+              onPress={onClose}
+            />
+          </Animated.View>
+
+          {/* Animated Content */}
+          <Animated.View 
+            style={[{ maxHeight: '90%' }, contentStyle]}
+            className="rounded-t-3xl bg-white"
+          >
             {/* Header */}
             <View className="flex-row items-center justify-between border-b border-gray-200 px-6 py-4">
               <Text className="text-xl font-bold text-gray-800">
@@ -173,9 +243,9 @@ export default function EquipmentEditModal({
                 </View>
                 <TouchableOpacity
                   onPress={handleAddEquipment}
-                  className="items-center rounded-lg bg-[#00B0FF] py-3"
+                  className="items-center rounded-lg bg-[#53E8F9] py-3"
                 >
-                  <Text className="text-sm font-semibold text-white">
+                  <Text className="text-sm font-semibold text-black">
                     Add Equipment
                   </Text>
                 </TouchableOpacity>
@@ -226,9 +296,9 @@ export default function EquipmentEditModal({
                           </Text>
                           <TouchableOpacity
                             onPress={() => handleUpdateQuantity(index, 1)}
-                            className="h-8 w-8 items-center justify-center rounded-full bg-[#00B0FF]"
+                            className="h-8 w-8 items-center justify-center rounded-full bg-[#53E8F9]"
                           >
-                            <Text className="text-lg text-white">+</Text>
+                            <Text className="text-lg text-black">+</Text>
                           </TouchableOpacity>
                         </View>
 
@@ -255,25 +325,24 @@ export default function EquipmentEditModal({
             </ScrollView>
 
             {/* Footer */}
-            <View className="border-t border-gray-200 px-6 py-4">
+            <View className="border-t border-gray-200 px-6 pb-8 pt-4">
               <TouchableOpacity
                 onPress={handleSave}
                 disabled={loading}
-                className={`rounded-lg py-4 ${loading ? "bg-gray-400" : "bg-[#00B0FF]"}`}
+                className={`rounded-lg py-4 ${loading ? "bg-gray-400" : "bg-[#53E8F9]"}`}
               >
                 {loading ? (
                   <ActivityIndicator color="#FFF" />
                 ) : (
-                  <Text className="text-center text-base font-bold text-white">
+                  <Text className="text-center text-base font-bold text-black">
                     Save Changes
                   </Text>
                 )}
               </TouchableOpacity>
             </View>
-          </View>
+          </Animated.View>
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
-

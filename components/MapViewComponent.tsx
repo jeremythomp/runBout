@@ -1,7 +1,7 @@
 import { Event } from '@/services/EventService';
 import { getSportMarkerIcon, SPORTS_MARKER_ICONS } from '@/utils/icons';
-import React, { useCallback, useRef, useState } from 'react';
-import { Dimensions, FlatList, StyleSheet, View, ViewabilityConfig, ViewToken } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Dimensions, FlatList, ListRenderItem, StyleSheet, View, ViewabilityConfig, ViewToken } from 'react-native';
 import MapView, { Marker, Region } from 'react-native-maps';
 import EventCardMain from './EventCardMain';
 import EventDetailsModal from './EventDetailsModal';
@@ -117,6 +117,24 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
     setSelectedEvent(null);
   }, []);
 
+  // Memoized renderItem for FlatList performance
+  const renderEventCard: ListRenderItem<Event> = useCallback(({ item }) => (
+    <EventCardMain 
+      event={item} 
+      onPress={handleEventPress}
+    />
+  ), [handleEventPress]);
+
+  // Memoized keyExtractor for FlatList
+  const keyExtractor = useCallback((item: Event) => item.id, []);
+
+  // Memoized getItemLayout for FlatList
+  const getItemLayout = useCallback((_: ArrayLike<Event> | null | undefined, index: number) => ({
+    length: 348,
+    offset: 348 * index,
+    index,
+  }), []);
+
   const getInitialScrollOffset = () => {
     const cardWidth = 348;
     const centerOffset = (screenWidth - cardWidth) / 2;
@@ -124,8 +142,10 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
   };
 
   const getInitialScrollIndex = () => {
+    if (filteredEvents.length === 0) return undefined;
     if (!selectedEventId) return 0;
-    return filteredEvents.findIndex(event => event.id === selectedEventId);
+    const index = filteredEvents.findIndex(event => event.id === selectedEventId);
+    return index >= 0 ? index : 0;
   };
 
   const viewabilityConfig: ViewabilityConfig = {
@@ -200,13 +220,8 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
         <FlatList
           ref={flatListRef}
           data={filteredEvents}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <EventCardMain 
-              event={item} 
-              onPress={() => handleEventPress(item)}
-            />
-          )}
+          keyExtractor={keyExtractor}
+          renderItem={renderEventCard}
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{
@@ -216,13 +231,13 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
           decelerationRate="fast"
           snapToAlignment="center"
           initialScrollIndex={getInitialScrollIndex()}
-          getItemLayout={(data, index) => ({
-            length: 348,
-            offset: 348 * index,
-            index,
-          })}
+          getItemLayout={getItemLayout}
           viewabilityConfig={viewabilityConfig}
           onViewableItemsChanged={handleViewableItemsChanged}
+          removeClippedSubviews={true}
+          maxToRenderPerBatch={5}
+          windowSize={5}
+          initialNumToRender={3}
         />
       </View>
 

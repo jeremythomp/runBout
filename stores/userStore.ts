@@ -67,6 +67,7 @@ export interface User {
   amenities?: string[];
   equipment?: any[];
   facilityFeatures?: any[];
+  admins?: { firstName: string; lastName: string; email: string }[];
 }
 
 interface UserState {
@@ -103,6 +104,9 @@ interface UserActions {
   
   // Load current user data
   loadCurrentUser: (forceRefresh?: boolean) => Promise<void>;
+  
+  // Set current user directly (used during auth flow to avoid redundant Firestore fetch)
+  setCurrentUser: (user: User | null) => void;
   
   // Update current user's sports interests
   updateCurrentUserSports: (selectedSports: string[]) => Promise<void>;
@@ -276,6 +280,7 @@ export const useUserStore = create<UserStore>((set, get) => ({
             amenities: data.amenities || [],
             equipment: data.equipment || [],
             facilityFeatures: data.facilityFeatures || [],
+            admins: data.admins || [],
           };
           
           set({ 
@@ -296,6 +301,15 @@ export const useUserStore = create<UserStore>((set, get) => ({
         isLoadingCurrentUser: false 
       });
     }
+  },
+
+  // Set current user directly (used during auth flow to avoid redundant Firestore fetch)
+  setCurrentUser: (user: User | null) => {
+    set({ 
+      currentUser: user, 
+      lastCurrentUserFetch: user ? new Date() : null,
+      currentUserError: null,
+    });
   },
 
   // Update current user's sports interests
@@ -431,3 +445,7 @@ export const useResetUserStore = () => useUserStore(state => state.reset);
 export const useCurrentUser = () => useUserStore(state => state.currentUser);
 export const useIsFacility = () => useUserStore(state => state.currentUser?.isFacility || false);
 export const useAccountType = () => useUserStore(state => state.currentUser?.accountType || 'individual');
+export const useSetCurrentUser = () => useUserStore(state => state.setCurrentUser);
+
+// Helper to get initials (exported for use in _layout.tsx)
+export { getInitials };

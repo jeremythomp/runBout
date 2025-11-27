@@ -272,7 +272,7 @@ const Events = () => {
                 event={item} 
                 size="small" 
                 index={index} 
-                onPress={() => handleEventPress(item)}
+                onPress={handleEventPress}
               />
             </View>
           )}
@@ -302,8 +302,8 @@ const Events = () => {
       </View>
 
       {/* upcoming/past events list */}
-      <View className="mt-8 border-b border-[#969696] pb-3">
-        <View className="relative flex-row items-center gap-8">
+      <View className="relative mt-8">
+        <View className="flex-row items-center gap-8 pb-3">
           {Object.keys(TAB_CONFIG).map((tab) => (
             <TabButton
               key={tab}
@@ -312,12 +312,14 @@ const Events = () => {
               onPress={updateActiveTab}
             />
           ))}
-          {/* Active tab indicator */}
-          <Animated.View
-            className="absolute -bottom-1 h-1 rounded-xl bg-[#3ADE53]"
-            style={animatedIndicatorStyle}
-          />
         </View>
+        {/* Gray separator line */}
+        <View className="h-px bg-[#969696]" />
+        {/* Green indicator - positioned on top of gray line */}
+        <Animated.View
+          className="absolute bottom-0 h-1 rounded-full bg-[#3ADE53]"
+          style={[animatedIndicatorStyle, { transform: [{ translateY: 2 }] }]}
+        />
       </View>
 
       {/* Tab content */}
@@ -354,7 +356,7 @@ const Events = () => {
                         <EventCardMain 
                           event={item} 
                           size="long"
-                          onPress={() => handleEventPress(item)} 
+                          onPress={handleEventPress} 
                           borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                           iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                         />
@@ -401,7 +403,7 @@ const Events = () => {
                         <EventCardMain 
                           event={item} 
                           size="long"
-                          onPress={() => handleEventPress(item)} 
+                          onPress={handleEventPress} 
                           borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                           iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                         />

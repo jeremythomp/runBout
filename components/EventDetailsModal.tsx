@@ -62,10 +62,10 @@ const EventDetailsModal: React.FC<EventDetailsModalProps> = ({
       statusBarTranslucent
     >
       <View className="flex-1">
-        {/* Backdrop */}
+        {/* Backdrop with Blur Effect */}
         <Animated.View
           style={[backdropStyle]}
-          className="absolute inset-0 bg-black/50"
+          className="absolute inset-0 bg-white/60"
         >
           <TouchableWithoutFeedback onPress={onClose}>
             <View className="flex-1" />
@@ -73,19 +73,10 @@ const EventDetailsModal: React.FC<EventDetailsModalProps> = ({
         </Animated.View>
 
         {/* Modal Content */}
-        <View className="flex-1 items-center justify-center px-6">
-          <Animated.View style={[animatedStyle]} className="w-full max-w-md">
-            {/* Close Button */}
-            <TouchableOpacity
-              onPress={onClose}
-              className="absolute -top-12 right-0 z-10 h-10 w-10 items-center justify-center rounded-full bg-white/20"
-              activeOpacity={0.8}
-            >
-              <Text className="text-2xl font-bold text-white">×</Text>
-            </TouchableOpacity>
-
+        <View className="flex-1 items-center justify-center px-9">
+          <Animated.View style={[animatedStyle]} className="w-full max-w-[296px]">
             {/* Event Details Card */}
-            <View className="w-full">
+            <View className="w-full rounded-xl shadow-lg">
               <EventDetailsCard event={event} />
             </View>
           </Animated.View>

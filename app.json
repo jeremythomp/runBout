@@ -4,13 +4,8 @@
     "slug": "runBout",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/Runbout_partial.png",
     "scheme": "runbout",
-    "splash": {
-      "image": "./assets/images/bg.jpg",
-      "resizeMode": "cover",
-      "backgroundColor": "#ffffff"
-    },
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "fonts": [
@@ -26,7 +21,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "foregroundImage": "./assets/images/Runbout_partial.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
@@ -43,9 +38,16 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/bg.jpg",
-          "resizeMode": "cover",
-          "backgroundColor": "#ffffff"
+          "ios": {
+            "image": "./assets/images/bg.jpg",
+            "resizeMode": "cover",
+            "backgroundColor": "#ffffff"
+          },
+          "android": {
+            "image": "./assets/images/Runbout_partial.png",
+            "imageWidth": 200,
+            "backgroundColor": "#ffffff"
+          }
         }
       ],
       [

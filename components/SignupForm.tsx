@@ -1,4 +1,5 @@
 import { SignupFormData, signupSchema } from "@/schemas/auth";
+import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
 import { getSocialIcon } from "@/utils/icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, getAuth, GoogleAuthProvider, signInWithCredential, updateProfile } from "@react-native-firebase/auth";
@@ -47,6 +48,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
 
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [termsModalVisible, setTermsModalVisible] = useState(false);
 
   useEffect(() => {
     // Configure Google Sign-In
@@ -414,11 +416,21 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
             )}
           />
 
+          {/* Terms Acceptance */}
+          <View className="mt-2">
+            <Text className="text-center text-sm text-gray-600">
+              By signing up you are agreeing to our{" "}
+              <TouchableOpacity onPress={() => setTermsModalVisible(true)}>
+                <Text className="text-blue-600 underline">Terms of Service.</Text>
+              </TouchableOpacity>
+            </Text>
+          </View>
+
           {/* Sign Up Button */}
           <TouchableOpacity
             onPress={handleSubmit(handleFormSubmit)}
             disabled={loading || isSubmitting}
-            className={`rounded-lg py-3 ${
+            className={`mt-4 rounded-lg py-3 ${
               loading || isSubmitting
                 ? "bg-gray-300"
                 : "bg-blue-600 active:bg-blue-700"
@@ -490,6 +502,12 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
           </View>
         </View>
       </ScrollView>
+
+      {/* Terms and Conditions Modal */}
+      <TermsAndConditionsModal
+        visible={termsModalVisible}
+        onClose={() => setTermsModalVisible(false)}
+      />
     </KeyboardAvoidingView>
   );
 };
