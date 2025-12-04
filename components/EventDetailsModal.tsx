@@ -1,8 +1,9 @@
 import { Event } from "@/services/EventService";
-import React from "react";
+import { useIsEventLiked, useToggleEventLike } from "@/stores/eventStore";
+import React, { useCallback, useState } from "react";
 import {
+    Image,
     Modal,
-    Text,
     TouchableOpacity,
     TouchableWithoutFeedback,
     View,
@@ -19,15 +20,35 @@ interface EventDetailsModalProps {
   visible: boolean;
   event: Event | null;
   onClose: () => void;
+  isPastEvent?: boolean;
 }
 
 const EventDetailsModal: React.FC<EventDetailsModalProps> = ({
   visible,
   event,
   onClose,
+  isPastEvent = false,
 }) => {
   const scale = useSharedValue(0.8);
   const opacity = useSharedValue(0);
+  
+  // Like functionality
+  const [isTogglingLike, setIsTogglingLike] = useState(false);
+  const toggleEventLike = useToggleEventLike();
+  const isLiked = useIsEventLiked(event?.id || "");
+  
+  const handleLikePress = useCallback(async () => {
+    if (isTogglingLike || !event) return;
+    
+    setIsTogglingLike(true);
+    try {
+      await toggleEventLike(event.id);
+    } catch (error) {
+      console.error("Error toggling like:", error);
+    } finally {
+      setIsTogglingLike(false);
+    }
+  }, [event, isTogglingLike, toggleEventLike]);
 
   React.useEffect(() => {
     if (visible) {
@@ -75,6 +96,25 @@ const EventDetailsModal: React.FC<EventDetailsModalProps> = ({
         {/* Modal Content */}
         <View className="flex-1 items-center justify-center px-9">
           <Animated.View style={[animatedStyle]} className="w-full max-w-[296px]">
+            {/* Like Button - Top Right (only for past events) */}
+            {isPastEvent && (
+              <TouchableOpacity
+                onPress={handleLikePress}
+                activeOpacity={0.7}
+                className="absolute -right-2 -top-2 z-10 h-10 w-10 items-center justify-center rounded-full bg-white shadow-md"
+                style={{ elevation: 4 }}
+              >
+                <Image
+                  source={require("@/assets/images/icons/sports/Runbout_Icons__Like.png")}
+                  resizeMode="contain"
+                  style={{
+                    width: 22,
+                    height: 22,
+                    tintColor: isLiked ? "#00B0FF" : "#626670",
+                  }}
+                />
+              </TouchableOpacity>
+            )}
             {/* Event Details Card */}
             <View className="w-full rounded-xl shadow-lg">
               <EventDetailsCard event={event} />

@@ -38,16 +38,9 @@
       [
         "expo-splash-screen",
         {
-          "ios": {
-            "image": "./assets/images/bg.jpg",
-            "resizeMode": "cover",
-            "backgroundColor": "#ffffff"
-          },
-          "android": {
-            "image": "./assets/images/Runbout_partial.png",
-            "imageWidth": 200,
-            "backgroundColor": "#ffffff"
-          }
+          "image": "./assets/images/Runbout__FC.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
         }
       ],
       [

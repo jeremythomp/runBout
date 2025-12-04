@@ -1,6 +1,7 @@
 import AdBanner from "@/components/AdBanner";
 import EventCardMain from "@/components/EventCardMain";
 import EventCardUpcoming from "@/components/EventCardUpcoming";
+import EventDetailsModal from "@/components/EventDetailsModal";
 import Header from "@/components/Header";
 import { useUserWelcome } from "@/hooks/useUserWelcome";
 import { Event, getEventsToJoin } from "@/services/EventService";
@@ -36,6 +37,10 @@ const IndividualHomeScreen = () => {
   
   const [activeTab, setActiveTab] = useState<"upcoming" | "past">("upcoming");
   const [isLoading, setIsLoading] = useState(true);
+  
+  // Past event modal states
+  const [selectedPastEvent, setSelectedPastEvent] = useState<Event | null>(null);
+  const [isPastEventModalVisible, setIsPastEventModalVisible] = useState(false);
   
   // Events to Join states
   const [eventsToJoin, setEventsToJoin] = useState<Event[]>([]);
@@ -492,7 +497,8 @@ const IndividualHomeScreen = () => {
                     borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                     iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                     onPress={() => {
-                      // TODO: Navigate to event details
+                      setSelectedPastEvent(event);
+                      setIsPastEventModalVisible(true);
                     }}
                   />
                 ))}
@@ -508,6 +514,17 @@ const IndividualHomeScreen = () => {
         {/* Bottom Padding */}
         <View className="h-8" />
       </ScrollView>
+
+      {/* Past Event Details Modal */}
+      <EventDetailsModal
+        visible={isPastEventModalVisible}
+        event={selectedPastEvent}
+        onClose={() => {
+          setIsPastEventModalVisible(false);
+          setSelectedPastEvent(null);
+        }}
+        isPastEvent={true}
+      />
     </SafeAreaView>
   );
 };

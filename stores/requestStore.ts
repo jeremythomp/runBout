@@ -38,6 +38,7 @@ interface RequestState {
   updateStatus: (requestId: string, status: RequestStatusType) => Promise<void>;
   clearRequests: () => void;
   clearError: () => void;
+  reset: () => void;
 }
 
 // Cache duration: 5 minutes
@@ -279,6 +280,26 @@ export const useRequestStore = create<RequestState>((set, get) => ({
    */
   clearError: () => {
     set({ error: null });
+  },
+
+  /**
+   * Reset store to initial state (used during sign out)
+   */
+  reset: () => {
+    set({
+      bookingRequests: [],
+      participationRequests: [],
+      allRequests: [],
+      userBookingRequests: [],
+      userParticipationRequests: [],
+      isLoading: false,
+      isLoadingBooking: false,
+      isLoadingParticipation: false,
+      isLoadingUserRequests: false,
+      error: null,
+      lastFetchTime: null,
+      lastUserRequestsFetchTime: null,
+    });
   },
 }));
 

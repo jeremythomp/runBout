@@ -1,4 +1,7 @@
 import "@/global.css";
+import { useEventStore } from "@/stores/eventStore";
+import { useNotificationStore } from "@/stores/notificationStore";
+import { useRequestStore } from "@/stores/requestStore";
 import { useInitializeSports } from "@/stores/sportsStore";
 import { useUserStore, getInitials, User } from "@/stores/userStore";
 import { FirebaseAuthTypes, getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
@@ -49,8 +52,11 @@ export default function RootLayout() {
     if (initializing) return;
     
     if (!user) {
-      // Clear userStore when user logs out
-      useUserStore.getState().setCurrentUser(null);
+      // Clear all stores when user logs out to prevent stale data fetches
+      useUserStore.getState().reset();
+      useEventStore.getState().reset();
+      useRequestStore.getState().reset();
+      useNotificationStore.getState().reset();
       router.replace("/(auth)");
     } else {
       checkOnboardingStatus(user);

@@ -75,6 +75,12 @@ export interface Event {
  */
 export const getPublicEvents = async (): Promise<Event[]> => {
   try {
+    // Check if user is authenticated (Firestore rules require auth)
+    const auth = getAuth();
+    if (!auth.currentUser) {
+      return []; // Return empty array when not authenticated
+    }
+
     const eventsRef = collection(db, "events");
     const publicEventsQuery = query(eventsRef, where("visibility", "==", "Public"));
     
@@ -122,7 +128,7 @@ export const getUserEvents = async (): Promise<Event[]> => {
     const user = auth.currentUser;
     
     if (!user) {
-      throw new Error("No authenticated user found");
+      return []; // Return empty array when not authenticated (e.g., during sign out)
     }
 
     const eventsRef = collection(db, "events");
@@ -169,7 +175,7 @@ export const getUserJoinedEvents = async (): Promise<Event[]> => {
     const user = auth.currentUser;
     
     if (!user) {
-      throw new Error("No authenticated user found");
+      return []; // Return empty array when not authenticated (e.g., during sign out)
     }
 
     const eventsRef = collection(db, "events");

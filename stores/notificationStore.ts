@@ -12,6 +12,7 @@ interface NotificationActions {
   decrementCount: () => void;
   resetCount: () => void;
   setCount: (count: number) => void;
+  reset: () => void;
 }
 
 type NotificationStore = NotificationState & NotificationActions;
@@ -40,5 +41,7 @@ export const useNotificationStore = create<NotificationStore>((set) => ({
   resetCount: () => set({ unreadCount: 0 }),
   
   setCount: (count: number) => set({ unreadCount: Math.max(0, count) }),
+  
+  reset: () => set({ unreadCount: 0, isLoading: false }),
 }));
 
