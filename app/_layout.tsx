@@ -3,25 +3,67 @@ import { useEventStore } from "@/stores/eventStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { useRequestStore } from "@/stores/requestStore";
 import { useInitializeSports } from "@/stores/sportsStore";
+import { useAdminStore } from "@/stores/adminStore";
 import { useUserStore, getInitials, User } from "@/stores/userStore";
 import { FirebaseAuthTypes, getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import {
-    DarkTheme,
     DefaultTheme,
     ThemeProvider,
 } from "@react-navigation/native";
 import { useFonts } from "expo-font";
 import { Slot, router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import type { ReactElement } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { useColorScheme } from "react-native";
+import { ActivityIndicator, Button, Image, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => void }) {
+  return (
+    <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24 }}>
+      <Text style={{ fontSize: 18, fontWeight: "bold", marginBottom: 12 }}>Something went wrong</Text>
+      <Text style={{ color: "#666", marginBottom: 24, textAlign: "center" }}>{error.message}</Text>
+      <Button onPress={retry} title="Try Again" />
+    </View>
+  );
+}
+
+function AuthRouteSplash(): ReactElement {
+  return (
+    <View style={authRouteSplashStyles.root} pointerEvents="none">
+      <Image
+        source={require("@/assets/images/Runbout__FC_Icon.png")}
+        style={authRouteSplashStyles.logo}
+        resizeMode="contain"
+      />
+      <ActivityIndicator size="large" color="#00B0FF" style={authRouteSplashStyles.spinner} />
+    </View>
+  );
+}
+
+const authRouteSplashStyles = StyleSheet.create({
+  root: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "#ffffff",
+    justifyContent: "center",
+    alignItems: "center",
+    zIndex: 9999,
+  },
+  logo: {
+    width: 120,
+    height: 120,
+  },
+  spinner: {
+    marginTop: 24,
+  },
+});
 
 export default function RootLayout() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState<FirebaseAuthTypes.User | null>(null);
-  const colorScheme = useColorScheme();
+  /** True while resolving Firestore user doc and calling router.replace after sign-in */
+  const [isResolvingAuthRoute, setIsResolvingAuthRoute] = useState(false);
   const initializeSports = useInitializeSports();
 
   // Load Inter fonts
@@ -48,38 +90,28 @@ export default function RootLayout() {
     initializeSports();
   }, [initializeSports]);
 
-  useEffect(() => {
-    if (initializing) return;
-    
-    if (!user) {
-      // Clear all stores when user logs out to prevent stale data fetches
-      useUserStore.getState().reset();
-      useEventStore.getState().reset();
-      useRequestStore.getState().reset();
-      useNotificationStore.getState().reset();
-      router.replace("/(auth)");
-    } else {
-      checkOnboardingStatus(user);
-    }
-  }, [user, initializing]);
-
-  const checkOnboardingStatus = async (firebaseUser: FirebaseAuthTypes.User) => {
+  const checkOnboardingStatus = useCallback(async (
+    firebaseUser: FirebaseAuthTypes.User,
+    isCancelled: () => boolean,
+  ) => {
     try {
       const db = getFirestore();
       const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
-      
+
+      if (isCancelled()) return;
+
       if (userDoc.exists()) {
         const userData = userDoc.data();
-        
+
         // Populate userStore with fetched data before navigation
         // This ensures useIsFacility() returns correct value immediately
         const isFacility = userData?.isFacility || false;
-        const displayName = isFacility 
+        const displayName = isFacility
           ? userData?.facilityName || 'Unknown Facility'
-          : userData?.displayName || (userData?.firstName && userData?.lastName 
-            ? `${userData.firstName} ${userData.lastName}`.trim() 
+          : userData?.displayName || (userData?.firstName && userData?.lastName
+            ? `${userData.firstName} ${userData.lastName}`.trim()
             : 'Unknown User');
-        
+
         const storeUser: User = {
           id: userDoc.id,
           displayName: displayName,
@@ -92,6 +124,7 @@ export default function RootLayout() {
           createdAt: userData?.createdAt?.toDate?.() || new Date(),
           updatedAt: userData?.updatedAt?.toDate?.() || new Date(),
           isFacility: isFacility,
+          isPlatformAdmin: userData?.isPlatformAdmin || false,
           accountType: userData?.accountType || (isFacility ? 'facility' : 'individual'),
           // Facility-specific fields
           facilityName: userData?.facilityName || '',
@@ -106,11 +139,15 @@ export default function RootLayout() {
           equipment: userData?.equipment || [],
           facilityFeatures: userData?.facilityFeatures || [],
         };
-        
+
         // Set the user in store BEFORE navigating
         useUserStore.getState().setCurrentUser(storeUser);
-        
-        if (userData?.onboardingCompleted) {
+
+        if (isCancelled()) return;
+
+        if (userData?.isPlatformAdmin) {
+          router.replace("/(app)/(admin)/(dashboard)");
+        } else if (userData?.onboardingCompleted) {
           router.replace("/(app)/(tabs)/(home)");
         } else {
           // Check if this is a facility account
@@ -134,11 +171,42 @@ export default function RootLayout() {
         router.replace("/(onboarding)");
       }
     } catch (error) {
+      if (isCancelled()) return;
       console.error("Error checking onboarding status:", error);
       useUserStore.getState().setCurrentUser(null);
       router.replace("/(onboarding)");
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (initializing) return;
+
+    let cancelled = false;
+
+    if (!user) {
+      setIsResolvingAuthRoute(false);
+      // Clear all stores when user logs out to prevent stale data fetches
+      useUserStore.getState().reset();
+      useEventStore.getState().reset();
+      useRequestStore.getState().reset();
+      useNotificationStore.getState().reset();
+      useAdminStore.getState().reset();
+      router.replace("/(auth)");
+    } else {
+      setIsResolvingAuthRoute(true);
+      void (async () => {
+        try {
+          await checkOnboardingStatus(user, () => cancelled);
+        } finally {
+          if (!cancelled) {
+            setIsResolvingAuthRoute(false);
+          }
+        }
+      })();
+    }
+
+    return () => { cancelled = true; };
+  }, [user, initializing, checkOnboardingStatus]);
 
   // Show loading screen while fonts are loading
   if (!fontsLoaded) {
@@ -147,9 +215,12 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-        <Slot />
-        <StatusBar style="auto" />
+      <ThemeProvider value={DefaultTheme}>
+        <View style={{ flex: 1 }}>
+          <Slot />
+          {isResolvingAuthRoute ? <AuthRouteSplash /> : null}
+        </View>
+        <StatusBar style="dark" />
       </ThemeProvider>
     </GestureHandlerRootView>
   );

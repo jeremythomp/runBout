@@ -6,10 +6,13 @@ import {
   Request,
   RequestStatusType,
 } from "@/schemas/request";
+import { createEventForUser } from "@/services/EventService";
+import { createNotification } from "@/services/NotificationsService";
 import {
   addDoc,
   collection,
   doc,
+  getDoc,
   getDocs,
   getFirestore,
   query,
@@ -37,7 +40,9 @@ const safeToDate = (timestamp: any): Date => {
 };
 
 /**
- * Create a new booking request
+ * Create a new booking request.
+ * Stores the full event payload so the event can be created on approval.
+ * After writing, sends a booking_request notification to the facility account.
  */
 export const createBookingRequest = async (
   requestData: CreateBookingRequest
@@ -49,7 +54,17 @@ export const createBookingRequest = async (
       type: "booking",
       userId: requestData.userId,
       facilityId: requestData.facilityId,
-      eventDetails: requestData.eventDetails,
+      eventDetails: {
+        name: requestData.eventDetails.name,
+        type: requestData.eventDetails.type,
+        description: requestData.eventDetails.description || "",
+        maxParticipants: requestData.eventDetails.maxParticipants,
+        location: requestData.eventDetails.location,
+        startsAt: Timestamp.fromDate(new Date(requestData.eventDetails.startsAt)),
+        endsAt: Timestamp.fromDate(new Date(requestData.eventDetails.endsAt)),
+        participants: requestData.eventDetails.participants || [],
+        visibility: requestData.eventDetails.visibility,
+      },
       requestedDate: Timestamp.fromDate(new Date(requestData.requestedDate)),
       requestedStartTime: Timestamp.fromDate(new Date(requestData.requestedStartTime)),
       requestedEndTime: Timestamp.fromDate(new Date(requestData.requestedEndTime)),
@@ -60,6 +75,21 @@ export const createBookingRequest = async (
     };
 
     const docRef = await addDoc(requestsRef, requestDoc);
+
+    // Notify the facility that a new booking request has arrived
+    try {
+      await createNotification(
+        requestData.facilityId,
+        "booking_request",
+        "New Booking Request",
+        `A new booking request for "${requestData.eventDetails.name}" has been submitted and is awaiting your approval.`,
+        undefined,
+        requestData.userId
+      );
+    } catch (notificationError) {
+      console.error("Error sending booking_request notification:", notificationError);
+    }
+
     return docRef.id;
   } catch (error) {
     console.error("Error creating booking request:", error);
@@ -325,6 +355,106 @@ export const getParticipationRequestsByUser = async (
     return requests;
   } catch (error) {
     console.error("Error getting user participation requests:", error);
+    throw error;
+  }
+};
+
+/**
+ * Approve a booking request.
+ * Creates the event from the stored payload, updates the request status,
+ * and notifies the requesting user.
+ */
+export const approveBookingRequest = async (requestId: string): Promise<void> => {
+  try {
+    const requestRef = doc(db, "requests", requestId);
+    const requestSnap = await getDoc(requestRef);
+
+    if (!requestSnap.exists()) {
+      throw new Error("Booking request not found");
+    }
+
+    // exists() has been verified above; non-null assertion is safe here
+    const data = requestSnap.data()!;
+
+    // Build event data from stored request details
+    const eventData = {
+      name: data.eventDetails.name,
+      type: data.eventDetails.type,
+      description: data.eventDetails.description || "",
+      maxParticipants: data.eventDetails.maxParticipants,
+      location: data.eventDetails.location,
+      startsAt: safeToDate(data.eventDetails.startsAt),
+      endsAt: safeToDate(data.eventDetails.endsAt),
+      participants: data.eventDetails.participants || [],
+      visibility: data.eventDetails.visibility as "Public" | "Private",
+      facilityId: data.facilityId as string,
+    };
+
+    // Create the event with the original requesting user as owner
+    const eventId = await createEventForUser(eventData, data.userId);
+
+    // Update request to approved and record the new event ID
+    await updateDoc(requestRef, {
+      status: "approved",
+      eventId,
+      updatedAt: serverTimestamp(),
+    });
+
+    // Notify the requesting user that their booking was approved
+    try {
+      await createNotification(
+        data.userId,
+        "booking_approved",
+        "Booking Approved",
+        `Your booking request for "${data.eventDetails.name}" has been approved! Your event is now live.`,
+        eventId,
+        data.facilityId
+      );
+    } catch (notificationError) {
+      console.error("Error sending booking_approved notification:", notificationError);
+    }
+  } catch (error) {
+    console.error("Error approving booking request:", error);
+    throw error;
+  }
+};
+
+/**
+ * Reject a booking request.
+ * Updates the request status and notifies the requesting user.
+ */
+export const rejectBookingRequest = async (requestId: string): Promise<void> => {
+  try {
+    const requestRef = doc(db, "requests", requestId);
+    const requestSnap = await getDoc(requestRef);
+
+    if (!requestSnap.exists()) {
+      throw new Error("Booking request not found");
+    }
+
+    // exists() has been verified above; non-null assertion is safe here
+    const data = requestSnap.data()!;
+
+    await updateDoc(requestRef, {
+      status: "rejected",
+      updatedAt: serverTimestamp(),
+    });
+
+    // Notify the requesting user that their booking was rejected
+    try {
+      await createNotification(
+        data.userId,
+        "booking_rejected",
+        "Booking Request Declined",
+        `Your booking request for "${data.eventDetails.name}" was not approved by the facility.`,
+        undefined,
+        data.facilityId
+      );
+    } catch (notificationError) {
+      console.error("Error sending booking_rejected notification:", notificationError);
+    }
+  } catch (error) {
+    console.error("Error rejecting booking request:", error);
     throw error;
   }
 };

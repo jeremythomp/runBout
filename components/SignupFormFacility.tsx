@@ -8,7 +8,26 @@ import { router } from "expo-router";
 import { FirebaseError } from "firebase/app";
 import React, { useState } from 'react';
 import { Controller, useForm } from "react-hook-form";
-import { Alert, Image, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, Keyboard, Text, TouchableOpacity, View } from 'react-native';
+import { TextInput } from 'react-native-gesture-handler';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+
+const mapFirebaseAuthError = (code?: string): string => {
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/weak-password':
+      return 'Password is too weak. Please choose a stronger password.';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your connection and try again.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please try again later.';
+    default:
+      return 'Registration failed. Please try again.';
+  }
+};
 
 interface SignupFormFacilityProps {
   onSubmit?: (data: FacilitySignupFormData) => void;
@@ -90,22 +109,20 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
     } catch (error: any) {
       const err = error as FirebaseError;
       setLoading(false);
-      Alert.alert("Registration Failed", err.message);
+      Alert.alert("Registration Failed", mapFirebaseAuthError(err.code));
       console.error("Facility signup error:", error);
     }
   };
 
   return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      className="gap-y-4"
+    <KeyboardAwareScrollView
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingBottom: 40 }}
+      extraScrollHeight={20}
+      enableOnAndroid
     >
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: 20 }}
-      >
-        <View className="gap-y-4">
+          <View className="gap-y-4">
           {/* Facility Name */}
           <Controller
             control={control}
@@ -287,6 +304,8 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
                   value={value}
                   onChangeText={onChange}
                   secureTextEntry={!showPassword}
+                  textContentType="newPassword"
+                  autoComplete="password-new"
                   blurOnSubmit={false}
                 />
                 <TouchableOpacity
@@ -321,6 +340,8 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
                   value={value}
                   onChangeText={onChange}
                   secureTextEntry={!showConfirmPassword}
+                  textContentType="newPassword"
+                  autoComplete="password-new"
                   blurOnSubmit={false}
                 />
                 <TouchableOpacity
@@ -379,15 +400,14 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
-      </ScrollView>
+          </View>
 
       {/* Terms and Conditions Modal */}
       <TermsAndConditionsModal
         visible={termsModalVisible}
         onClose={() => setTermsModalVisible(false)}
       />
-    </KeyboardAvoidingView>
+    </KeyboardAwareScrollView>
   )
 }
 

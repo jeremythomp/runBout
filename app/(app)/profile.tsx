@@ -10,15 +10,15 @@ import ContactInfoEditModal from "@/components/modals/ContactInfoEditModal";
 import EquipmentEditModal from "@/components/modals/EquipmentEditModal";
 import OpeningHoursEditModal from "@/components/modals/OpeningHoursEditModal";
 import { useNotifications } from "@/hooks/useNotifications";
-import { Event, getAllUserEvents } from "@/services/EventService";
+import { Event, getAllUserEvents, getEventById } from "@/services/EventService";
 import { Friend, FriendsService } from "@/services/FriendsService";
-import { useCurrentUser, useIsFacility, useUserStore } from "@/stores/userStore";
+import { useCurrentUser, useIsFacility, useIsPlatformAdmin, useUserStore } from "@/stores/userStore";
 import { getUiIcon } from "@/utils/icons";
 import { getUserMemberSince } from "@/utils/userHelpers";
 import { Ionicons } from "@expo/vector-icons";
 import { getAuth } from "@react-native-firebase/auth";
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Image, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { doc, getFirestore, updateDoc } from "@react-native-firebase/firestore";
@@ -28,9 +28,13 @@ const MONTHS = [
   "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
 ];
 
+const normalizeAmenity = (a: any): string =>
+  typeof a === 'string' ? a : a?.name ?? '';
+
 export default function ProfileScreen() {
   const { openNotifications } = useNotifications();
   const isFacility = useIsFacility();
+  const isPlatformAdmin = useIsPlatformAdmin();
   const currentUser = useCurrentUser();
   
   const [fullName, setFullName] = useState<string>("");
@@ -43,6 +47,8 @@ export default function ProfileScreen() {
   const [selectedMonth, setSelectedMonth] = useState<string>(MONTHS[new Date().getMonth()]);
   const [isMonthDropdownOpen, setIsMonthDropdownOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
+  const selectedEventRef = useRef<Event | null>(null);
+  selectedEventRef.current = selectedEvent;
   const [modalVisible, setModalVisible] = useState(false);
   const [currentEventPage, setCurrentEventPage] = useState(0);
   
@@ -120,18 +126,20 @@ export default function ProfileScreen() {
     setIsAddFriendModalVisible(false);
   };
 
-  const handleFriendAdded = (friendName: string) => {
-    console.log(`Added ${friendName} as friend`);
-    // You could add a toast notification here
+  const handleFriendAdded = (_friendName: string) => {
+    // Toast notification can be added here
   };
 
   const handleViewAllFriends = () => {
     // TODO: Navigate to friends list screen
-    console.log("View all friends pressed");
   };
 
   const handleSettings = () => {
-    router.push("/(app)/(tabs)/(settings)");
+    if (isPlatformAdmin) {
+      router.push("/(app)/(admin)/(settings)");
+    } else {
+      router.push("/(app)/(tabs)/(settings)");
+    }
   };
 
   const handleEventPress = useCallback((event: Event) => {
@@ -143,6 +151,18 @@ export default function ProfileScreen() {
     setModalVisible(false);
     setSelectedEvent(null);
   }, []);
+
+  const handleJoinedOrLeftFromProfile = useCallback(async () => {
+    await loadUserEvents();
+    const id = selectedEventRef.current?.id;
+    if (!id) return;
+    try {
+      const fresh = await getEventById(id);
+      if (fresh) setSelectedEvent(fresh);
+    } catch (e) {
+      console.error("Error refreshing event after join/leave:", e);
+    }
+  }, [loadUserEvents]);
 
   // Filter events by selected month
   const filteredEvents = useMemo(() => {
@@ -268,6 +288,7 @@ export default function ProfileScreen() {
 
   const handleDeleteEquipment = async (index: number) => {
     if (!currentUser?.equipment) return;
+    const equipment = currentUser.equipment;
 
     Alert.alert(
       "Delete Equipment",
@@ -278,7 +299,7 @@ export default function ProfileScreen() {
           text: "Delete",
           style: "destructive",
           onPress: async () => {
-            const updated = currentUser.equipment.filter((_, i) => i !== index);
+            const updated = equipment.filter((_, i) => i !== index);
             await updateEquipmentInFirestore(updated);
           },
         },
@@ -493,7 +514,7 @@ export default function ProfileScreen() {
                         fontSize: 14, 
                         color: '#000000' 
                       }}>
-                        {amenity}
+                        {normalizeAmenity(amenity)}
                       </Text>
                     </View>
                     <TouchableOpacity 
@@ -861,7 +882,7 @@ export default function ProfileScreen() {
       <AmenitiesEditModal
         visible={amenitiesModalVisible}
         onClose={() => setAmenitiesModalVisible(false)}
-        initialData={currentUser?.amenities}
+        initialData={(currentUser?.amenities ?? []).map(normalizeAmenity)}
       />
       <EquipmentEditModal
         visible={equipmentModalVisible}
@@ -1167,6 +1188,8 @@ export default function ProfileScreen() {
         visible={modalVisible}
         event={selectedEvent}
         onClose={handleModalClose}
+        showJoinLeaveActions
+        onJoinedOrLeft={handleJoinedOrLeftFromProfile}
       />
     </SafeAreaView>
   );

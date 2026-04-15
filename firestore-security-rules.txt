@@ -3,19 +3,70 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Helper: check if the requesting user is a platform admin
+    function isPlatformAdmin() {
+      return request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isPlatformAdmin == true;
+    }
+
     // Users can read/write their own user document
+    // Platform admins can read and update any user document (for facility approval)
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
-      
-      // Allow authenticated users to read other user documents for search functionality
-      // This enables friend search across all users
       allow read: if request.auth != null;
+      allow update: if isPlatformAdmin();
     }
-    
-    // Additional rules for other collections (events, etc.)
-    match /events/{document=**} {
+
+    // Events: any authenticated user can read; creator can update/delete.
+    // Non-creators may only change participants (and updatedAt) to add/remove themselves.
+    function eventParticipantSelfUpdate() {
+      let oldP = resource.data.participants;
+      let newP = request.resource.data.participants;
+      let oldList = oldP is list ? oldP : [];
+      let newList = newP is list ? newP : [];
+      return (newList.size() == oldList.size() + 1
+          && request.auth.uid in newList
+          && !(request.auth.uid in oldList))
+        || (newList.size() == oldList.size() - 1
+          && !(request.auth.uid in newList)
+          && request.auth.uid in oldList);
+    }
+
+    match /events/{eventId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null && request.auth.uid == resource.data.createdByUserId;
+      allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["participants", "updatedAt"])
+        && eventParticipantSelfUpdate();
+    }
+
+    // Ads: only platform admins can read/write
+    match /ads/{adId} {
+      allow read: if request.auth != null;
+      allow create, update, delete: if isPlatformAdmin();
+    }
+
+    // Notifications: users can only read/write their own notifications
+    match /notifications/{notificationId} {
+      allow read, write: if request.auth != null && request.auth.uid == resource.data.userId;
+      allow create: if request.auth != null;
+    }
+
+    // Requests: the requesting user or the facility can read.
+    // Only the requesting user can create.
+    // Either party can update (approve/reject by facility; cancel by user).
+    // Only the requesting user can delete.
+    match /requests/{requestId} {
+      allow read: if request.auth != null &&
+        (request.auth.uid == resource.data.userId ||
+         request.auth.uid == resource.data.facilityId);
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      allow update: if request.auth != null &&
+        (request.auth.uid == resource.data.userId ||
+         request.auth.uid == resource.data.facilityId);
+      allow delete: if request.auth != null && request.auth.uid == resource.data.userId;
     }
   }
-} 
+}

@@ -1,0 +1,166 @@
+import Button from "@/components/Button";
+import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
+import { Ionicons } from "@expo/vector-icons";
+import { getAuth, signOut } from "@react-native-firebase/auth";
+import { GoogleSignin } from "@react-native-google-signin/google-signin";
+import { router } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { Alert, ScrollView, Switch, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+interface SettingItemProps {
+  label: string;
+  onPress?: () => void;
+  showArrow?: boolean;
+  rightElement?: React.ReactNode;
+}
+
+const SettingItem: React.FC<SettingItemProps> = ({
+  label,
+  onPress,
+  showArrow = true,
+  rightElement,
+}) => (
+  <TouchableOpacity
+    onPress={onPress}
+    disabled={!onPress}
+    className="flex-row items-center justify-between border-b border-gray-300 py-5 active:opacity-70"
+  >
+    <Text className="text-base text-gray-900">{label}</Text>
+    <View className="flex-row items-center gap-x-2">
+      {rightElement}
+      {showArrow && onPress && (
+        <Ionicons name="chevron-forward" size={18} color="#333" />
+      )}
+    </View>
+  </TouchableOpacity>
+);
+
+export default function AdminSettings() {
+  const [pushNotifications, setPushNotifications] = useState(true);
+  const [emailNotifications, setEmailNotifications] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [termsModalVisible, setTermsModalVisible] = useState(false);
+
+  const handleSignOut = useCallback(async () => {
+    Alert.alert("Sign Out", "Are you sure you want to sign out?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Sign Out",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            setSigningOut(true);
+            const auth = getAuth();
+            try {
+              if (GoogleSignin.getCurrentUser) {
+                const currentUser = await GoogleSignin.getCurrentUser();
+                if (currentUser) {
+                  await GoogleSignin.signOut();
+                }
+              }
+            } catch {
+              // Google Sign-In not available
+            }
+            await signOut(auth);
+          } catch (error) {
+            console.error("Error signing out:", error);
+            Alert.alert("Error", "Failed to sign out. Please try again.");
+            setSigningOut(false);
+          }
+        },
+      },
+    ]);
+  }, []);
+
+  const handleNotifications = useCallback(() => {
+    router.push("/(app)/notifications");
+  }, []);
+
+  return (
+    <SafeAreaView className="flex-1 bg-[#EBEFF2]" edges={["top"]}>
+      <View className="px-6 py-4">
+        <Text className="text-2xl font-bold text-gray-900">Settings</Text>
+      </View>
+
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        contentContainerClassName="py-4"
+      >
+        <View className="px-6">
+          <SettingItem
+            label="Notifications"
+            onPress={handleNotifications}
+          />
+          <SettingItem
+            label="Push Notifications"
+            showArrow={false}
+            rightElement={
+              <Switch
+                value={pushNotifications}
+                onValueChange={setPushNotifications}
+                trackColor={{ false: "#D1D5DB", true: "#00B0FF" }}
+                thumbColor="#FFFFFF"
+                ios_backgroundColor="#D1D5DB"
+              />
+            }
+          />
+          <SettingItem
+            label="Email Notifications"
+            showArrow={false}
+            rightElement={
+              <Switch
+                value={emailNotifications}
+                onValueChange={setEmailNotifications}
+                trackColor={{ false: "#D1D5DB", true: "#00B0FF" }}
+                thumbColor="#FFFFFF"
+                ios_backgroundColor="#D1D5DB"
+              />
+            }
+          />
+          <SettingItem
+            label="Help & Support"
+            onPress={() => Alert.alert("Help & Support", "Help center coming soon!")}
+          />
+          <SettingItem
+            label="About"
+            onPress={() =>
+              Alert.alert(
+                "About runBout",
+                "Version 1.0.0\n\nConnect with friends through sports and fitness events.",
+                [{ text: "OK" }]
+              )
+            }
+          />
+          <SettingItem
+            label="Terms of Service"
+            onPress={() => setTermsModalVisible(true)}
+          />
+        </View>
+
+        <View className="px-6 pb-8 pt-8">
+          <Button
+            title={signingOut ? "Signing Out..." : "Sign Out"}
+            onPress={handleSignOut}
+            color="danger"
+            variant="solid"
+            size="lg"
+            fullWidth
+            disabled={signingOut}
+            loading={signingOut}
+          />
+        </View>
+
+        <View className="items-center px-6 pb-6">
+          <Text className="text-xs text-gray-400">runBout v1.0.0</Text>
+        </View>
+      </ScrollView>
+
+      <TermsAndConditionsModal
+        visible={termsModalVisible}
+        onClose={() => setTermsModalVisible(false)}
+      />
+    </SafeAreaView>
+  );
+}

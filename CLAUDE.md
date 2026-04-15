@@ -22,3 +22,6 @@
 - TypeScript with strict mode
 - ESLint with Expo configuration
 - Expo Router for navigation
+
+## Planned product work
+When implementing or discussing app changes, consult **[CHANGE_CHECKLIST.md](CHANGE_CHECKLIST.md)** for the current backlog (ads UX, Android testing, payments posture, platform owner tools, facility picker during event creation, etc.). Prefer aligning new work with that checklist unless the request is explicitly out of scope.

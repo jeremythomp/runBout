@@ -1,7 +1,7 @@
 /* eslint-disable react/no-unescaped-entities */
 /* eslint-disable import/no-named-as-default */
 import Button from "@/components/Button";
-import SocialCard from "@/components/SocialCard";
+import ForgotPasswordModal from "@/components/ForgotPasswordModal";
 import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
 import { LoginFormData, loginSchema } from "@/schemas/auth";
 import { getSocialIcon, getUiIcon } from "@/utils/icons";
@@ -17,11 +17,14 @@ import {
     Dimensions,
     Image,
     ImageBackground,
+    Keyboard,
     KeyboardAvoidingView,
+    Platform,
     SafeAreaView,
     Text,
     TextInput,
     TouchableOpacity,
+    TouchableWithoutFeedback,
     View,
 } from "react-native";
 
@@ -32,18 +35,20 @@ const Page = () => {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [termsModalVisible, setTermsModalVisible] = useState(false);
+  const [forgotPasswordVisible, setForgotPasswordVisible] = useState(false);
   const { width, height } = Dimensions.get("window");
 
   useEffect(() => {
     // Configure Google Sign-In
     GoogleSignin.configure({
-      webClientId: '321728085481-q4j1sjne0ks92rlsbc10ms0uurejtkki.apps.googleusercontent.com',
+      webClientId: '322973058686-vb0bl270js0mdkjb56ulghjstq8avrim.apps.googleusercontent.com',
     });
   }, []);
 
   const {
     control,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -283,6 +288,7 @@ const Page = () => {
       style={{ width: width, height: height, flex: 1 }}
       resizeMode="cover"
     >
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
       <SafeAreaView className="mt-16 flex-1 items-center justify-start p-4">
         <Image
           source={require("@/assets/images/Runbout_partial.png")}
@@ -297,7 +303,7 @@ const Page = () => {
             Enter your email and password to log in
           </Text>
         </View>
-        <KeyboardAvoidingView behavior="padding" className="w-[80%]">
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="w-[80%]">
           <Controller
             control={control}
             name="email"
@@ -367,13 +373,18 @@ const Page = () => {
             control={control}
             name="rememberMe"
             render={({ field: { onChange, value } }) => (
-              <View className="mb-4 mt-4 flex-row items-center">
-                <Checkbox
-                  value={value}
-                  onValueChange={onChange}
-                  style={{ marginRight: 8 }}
-                />
-                <Text className="text-gray-700">Remember me</Text>
+              <View className="mb-4 mt-4 flex-row items-center justify-between">
+                <View className="flex-row items-center">
+                  <Checkbox
+                    value={value}
+                    onValueChange={onChange}
+                    style={{ marginRight: 8 }}
+                  />
+                  <Text className="text-gray-700">Remember me</Text>
+                </View>
+                <TouchableOpacity onPress={() => setForgotPasswordVisible(true)}>
+                  <Text className="text-[#00B0FF]">Forgot Password?</Text>
+                </TouchableOpacity>
               </View>
             )}
           />
@@ -392,48 +403,35 @@ const Page = () => {
           {googleError && (
             <Text className="mb-2 text-center text-red-500">{googleError}</Text>
           )}
-          <View className="mt-8 w-full flex-row items-center justify-around">
-            <TouchableOpacity
-              onPress={handleGoogleSignIn}
-              disabled={googleLoading}
-              style={{
-                width: 94,
-                height: 82,
-                backgroundColor: googleLoading ? '#f0f0f0' : '#ffffff',
-                borderRadius: 12,
-                justifyContent: 'center',
-                alignItems: 'center',
-                shadowColor: '#000',
-                shadowOffset: {
-                  width: 0,
-                  height: 2,
-                },
-                shadowOpacity: 0.1,
-                shadowRadius: 3.84,
-                elevation: 5,
-              }}
-              activeOpacity={0.7}
-            >
-              <Image
-                source={getSocialIcon('google')}
-                style={{
-                  width: 32,
-                  height: 32,
-                  opacity: googleLoading ? 0.5 : 1,
-                }}
-                resizeMode="contain"
-              />
-            </TouchableOpacity>
-            <SocialCard
-              icon={
-                <Image
-                  source={getSocialIcon('facebook')}
-                />
-              }
-              onPress={() => {}}
-            />
+          <View className="my-6 w-full flex-row items-center">
+            <View className="h-px flex-1 bg-gray-400" />
+            <Text className="mx-4 text-gray-500">or continue with</Text>
+            <View className="h-px flex-1 bg-gray-400" />
           </View>
-          <View className="mt-32 flex-row items-center justify-center">
+          <TouchableOpacity
+            onPress={handleGoogleSignIn}
+            disabled={googleLoading}
+            className="mb-4 h-12 w-full flex-row items-center justify-center rounded-xl"
+            style={{
+              backgroundColor: googleLoading ? '#f0f0f0' : '#ffffff',
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.1,
+              shadowRadius: 3.84,
+              elevation: 5,
+            }}
+            activeOpacity={0.7}
+          >
+            <Image
+              source={getSocialIcon('google')}
+              style={{ width: 24, height: 24, opacity: googleLoading ? 0.5 : 1 }}
+              resizeMode="contain"
+            />
+            <Text className="ml-3 text-base font-semibold text-gray-700">
+              {googleLoading ? 'Signing in...' : 'Sign in with Google'}
+            </Text>
+          </TouchableOpacity>
+          <View className="mt-8 flex-row items-center justify-center">
             <Text className="mr-2 text-lg">Don't have an account?</Text>
             <TouchableOpacity onPress={handleSignUpBtn}>
               <Text className="text-lg text-[#00B0FF]">Sign Up</Text>
@@ -451,7 +449,15 @@ const Page = () => {
           visible={termsModalVisible}
           onClose={() => setTermsModalVisible(false)}
         />
+
+        {/* Forgot Password Modal */}
+        <ForgotPasswordModal
+          visible={forgotPasswordVisible}
+          onClose={() => setForgotPasswordVisible(false)}
+          initialEmail={watch('email')}
+        />
       </SafeAreaView>
+      </TouchableWithoutFeedback>
     </ImageBackground>
   );
 };

@@ -24,12 +24,23 @@ export const bookingRequestSchema = z.object({
     type: z.string().min(1, "Event type is required"),
     description: z.string().optional(),
     maxParticipants: z.number().min(1, "Max participants must be at least 1"),
+    // Full event data stored so the event can be created on approval
+    location: z.object({
+      coordinates: z.tuple([z.number(), z.number()]),
+      name: z.string(),
+      address: z.string().optional(),
+    }),
+    startsAt: z.date(),
+    endsAt: z.date(),
+    participants: z.array(z.string()).optional(),
+    visibility: z.enum(["Public", "Private"]),
   }),
   requestedDate: z.date(),
   requestedStartTime: z.date(),
   requestedEndTime: z.date(),
   status: RequestStatus,
   message: z.string().optional(),
+  eventId: z.string().optional(), // populated when the event is created upon approval
   createdAt: z.date(),
   updatedAt: z.date(),
 });

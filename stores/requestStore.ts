@@ -1,10 +1,12 @@
 import { BookingRequest, ParticipationRequest, Request, RequestStatusType } from "@/schemas/request";
 import {
+  approveBookingRequest,
   getAllRequestsForFacility,
   getBookingRequestsByUser,
   getBookingRequestsForFacility,
   getParticipationRequestsByUser,
   getParticipationRequestsForFacility,
+  rejectBookingRequest,
   updateRequestStatus,
 } from "@/services/RequestService";
 import { create } from "zustand";
@@ -36,6 +38,8 @@ interface RequestState {
   loadParticipationRequestsForFacility: (facilityId: string, forceRefresh?: boolean) => Promise<void>;
   loadUserRequests: (userId: string, forceRefresh?: boolean) => Promise<void>;
   updateStatus: (requestId: string, status: RequestStatusType) => Promise<void>;
+  approveRequest: (requestId: string) => Promise<void>;
+  rejectRequest: (requestId: string) => Promise<void>;
   clearRequests: () => void;
   clearError: () => void;
   reset: () => void;
@@ -260,6 +264,53 @@ export const useRequestStore = create<RequestState>((set, get) => ({
   },
 
   /**
+   * Approve a booking request: creates the event, updates status, notifies user
+   */
+  approveRequest: async (requestId: string) => {
+    set({ error: null });
+    try {
+      await approveBookingRequest(requestId);
+
+      // Update local state to reflect approval
+      const state = get();
+      const updateList = (list: any[]) =>
+        list.map((r) => (r.id === requestId ? { ...r, status: "approved" } : r));
+
+      set({
+        bookingRequests: updateList(state.bookingRequests) as BookingRequest[],
+        allRequests: updateList(state.allRequests) as Request[],
+      });
+    } catch (error) {
+      console.error("Error approving booking request:", error);
+      set({ error: error instanceof Error ? error.message : "Failed to approve request" });
+      throw error;
+    }
+  },
+
+  /**
+   * Reject a booking request: updates status, notifies user
+   */
+  rejectRequest: async (requestId: string) => {
+    set({ error: null });
+    try {
+      await rejectBookingRequest(requestId);
+
+      const state = get();
+      const updateList = (list: any[]) =>
+        list.map((r) => (r.id === requestId ? { ...r, status: "rejected" } : r));
+
+      set({
+        bookingRequests: updateList(state.bookingRequests) as BookingRequest[],
+        allRequests: updateList(state.allRequests) as Request[],
+      });
+    } catch (error) {
+      console.error("Error rejecting booking request:", error);
+      set({ error: error instanceof Error ? error.message : "Failed to reject request" });
+      throw error;
+    }
+  },
+
+  /**
    * Clear all requests from store
    */
   clearRequests: () => {
@@ -322,6 +373,8 @@ export const useLoadParticipationRequestsForFacility = () =>
   useRequestStore((state) => state.loadParticipationRequestsForFacility);
 export const useLoadUserRequests = () => useRequestStore((state) => state.loadUserRequests);
 export const useUpdateRequestStatus = () => useRequestStore((state) => state.updateStatus);
+export const useApproveRequest = () => useRequestStore((state) => state.approveRequest);
+export const useRejectRequest = () => useRequestStore((state) => state.rejectRequest);
 export const useClearRequests = () => useRequestStore((state) => state.clearRequests);
 export const useClearRequestError = () => useRequestStore((state) => state.clearError);
 

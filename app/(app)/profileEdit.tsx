@@ -1,5 +1,4 @@
 import Avatar from "@/components/Avatar";
-import ImageUploadService from "@/services/ImageUploadService";
 import {
   useAllSports,
   useLoadUserSportsInterests,
@@ -25,8 +24,6 @@ export default function ProfileEditScreen() {
   const [localSelectedInterests, setLocalSelectedInterests] = useState<string[]>([]);
   const [originalInterests, setOriginalInterests] = useState<string[]>([]);
   const [isEditingInterests, setIsEditingInterests] = useState(false);
-  const [imageUploading, setImageUploading] = useState(false);
-  const [avatarRefreshKey, setAvatarRefreshKey] = useState(0);
 
   // Zustand store hooks
   const allSports = useAllSports();
@@ -90,31 +87,6 @@ export default function ProfileEditScreen() {
     setLocalSelectedInterests(userSportsInterests);
     setOriginalInterests(userSportsInterests);
   }, [userSportsInterests]);
-
-  const handleImageUpload = async () => {
-    try {
-      setImageUploading(true);
-      
-      const result = await ImageUploadService.pickImage();
-      
-      if (result && !result.canceled && result.assets && result.assets[0]) {
-        const imageUri = result.assets[0].uri;
-        
-        // Upload the image and update user profile
-        await ImageUploadService.uploadProfilePicture(imageUri);
-        
-        // Force avatar refresh
-        setAvatarRefreshKey(prev => prev + 1);
-        
-        Alert.alert("Success", "Profile picture updated successfully!");
-      }
-    } catch (error) {
-      console.error("Error uploading image:", error);
-      Alert.alert("Error", "Failed to upload image. Please try again.");
-    } finally {
-      setImageUploading(false);
-    }
-  };
 
   const toggleEditMode = () => {
     if (!isEditingInterests) {
@@ -200,33 +172,7 @@ export default function ProfileEditScreen() {
       <ScrollView className="flex-1 p-4">
         {/* Profile Picture */}
         <View className="mb-6 items-center">
-          <View className="relative">
-            <TouchableOpacity onPress={handleImageUpload} disabled={imageUploading}>
-              <View className="relative">
-                <Avatar 
-                  size={128} 
-                  textSize={32} 
-                  forceRefresh={avatarRefreshKey > 0}
-                />
-                {imageUploading && (
-                  <View className="absolute inset-0 items-center justify-center rounded-full bg-black bg-opacity-50">
-                    <Text className="text-sm text-white">Uploading...</Text>
-                  </View>
-                )}
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              onPress={handleImageUpload} 
-              disabled={imageUploading}
-              className="absolute bottom-0 right-0 h-8 w-8 items-center justify-center rounded-full bg-[#D9D9D9]"
-            >
-              <Image
-                source={getUiIcon('picture')}
-                className="h-6 w-6"
-              />
-            </TouchableOpacity>
-          </View>
-          <Text className="mt-2 text-sm text-gray-600">Tap to change profile picture</Text>
+          <Avatar size={128} textSize={32} />
         </View>
 
         {/* Profile Fields */}

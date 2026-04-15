@@ -38,7 +38,6 @@ const safeToDate = (timestamp: any): Date => {
   }
   
   // Fallback to current date
-  console.warn('Unable to parse timestamp:', timestamp);
   return new Date();
 };
 
@@ -55,6 +54,7 @@ export interface User {
   updatedAt?: Date;
   isFacility?: boolean;
   accountType?: 'individual' | 'facility';
+  isPlatformAdmin?: boolean;
   // Facility-specific fields
   facilityName?: string;
   facilityType?: string;
@@ -267,6 +267,7 @@ export const useUserStore = create<UserStore>((set, get) => ({
             createdAt: safeToDate(data.createdAt),
             updatedAt: safeToDate(data.updatedAt),
             isFacility: data.isFacility || false,
+            isPlatformAdmin: data.isPlatformAdmin || false,
             accountType: data.accountType || (data.isFacility ? 'facility' : 'individual'),
             // Facility-specific fields
             facilityName: data.facilityName || '',
@@ -444,6 +445,7 @@ export const useResetUserStore = () => useUserStore(state => state.reset);
 // Convenience hooks for current user and facility checks
 export const useCurrentUser = () => useUserStore(state => state.currentUser);
 export const useIsFacility = () => useUserStore(state => state.currentUser?.isFacility || false);
+export const useIsPlatformAdmin = () => useUserStore(state => state.currentUser?.isPlatformAdmin || false);
 export const useAccountType = () => useUserStore(state => state.currentUser?.accountType || 'individual');
 export const useSetCurrentUser = () => useUserStore(state => state.setCurrentUser);
 

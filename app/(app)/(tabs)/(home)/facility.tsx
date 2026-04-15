@@ -1,3 +1,4 @@
+import AnimatedTabBar from "@/components/AnimatedTabBar";
 import EventCardMain from "@/components/EventCardMain";
 import EventDetailsModal from "@/components/EventDetailsModal";
 import FacilityCalendar from "@/components/FacilityCalendar";
@@ -19,12 +20,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterOption = "ascending" | "descending" | "own" | "external";
@@ -45,43 +40,16 @@ const FacilityHomeScreen = () => {
   // Calendar state
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
 
-  // Tab configuration for animations
-  const TAB_CONFIG = useMemo(
-    () => ({
-      events: { left: 0, width: 50, label: "Events" },
-      calendar: { left: 82, width: 59, label: "Calendar" },
-      requests: { left: 173, width: 63, label: "Requests" },
-    }),
+  type TabType = "events" | "calendar" | "requests";
+
+  const FACILITY_TABS = useMemo(
+    () => [
+      { key: "events", label: "Events" },
+      { key: "calendar", label: "Calendar" },
+      { key: "requests", label: "Requests" },
+    ],
     []
   );
-
-  type TabType = keyof typeof TAB_CONFIG;
-
-  // Animated values for position and width
-  const indicatorLeft = useSharedValue(0);
-  const indicatorWidth = useSharedValue<number>(TAB_CONFIG["events"].width);
-
-  const updateActiveTab = useCallback(
-    (tab: TabType) => {
-      setActiveTab(tab);
-
-      const config = TAB_CONFIG[tab];
-      indicatorLeft.value = withTiming(config.left, {
-        duration: 300,
-        easing: Easing.out(Easing.cubic),
-      });
-      indicatorWidth.value = withTiming(config.width, {
-        duration: 300,
-        easing: Easing.out(Easing.cubic),
-      });
-    },
-    [indicatorLeft, indicatorWidth, TAB_CONFIG]
-  );
-
-  const animatedIndicatorStyle = useAnimatedStyle(() => ({
-    left: indicatorLeft.value,
-    width: indicatorWidth.value,
-  }));
 
   // Load facility events when component mounts
   useEffect(() => {
@@ -184,31 +152,6 @@ const FacilityHomeScreen = () => {
   const handleDateSelect = useCallback((date: Date) => {
     setSelectedDate(date);
   }, []);
-
-  // Tab Button Component
-  const TabButton = React.memo(
-    ({
-      tab,
-      isActive,
-      onPress,
-    }: {
-      tab: TabType;
-      isActive: boolean;
-      onPress: (tab: TabType) => void;
-    }) => (
-      <TouchableOpacity onPress={() => onPress(tab)} className="mr-8">
-        <Text
-          className={`text-[13px] font-semibold capitalize ${
-            isActive ? "text-black" : "text-[#969696]"
-          }`}
-        >
-          {TAB_CONFIG[tab].label}
-        </Text>
-      </TouchableOpacity>
-    )
-  );
-
-  TabButton.displayName = "TabButton";
 
   // Filter Modal Component
   const FilterModal = () => (
@@ -315,27 +258,17 @@ const FacilityHomeScreen = () => {
         </View>
 
         {/* Tabs Section */}
-        <View className="mt-6 px-6">
-          <View className="relative">
-            <View className="flex-row items-center pb-3">
-              {Object.keys(TAB_CONFIG).map((tab) => (
-                <TabButton
-                  key={tab}
-                  tab={tab as TabType}
-                  isActive={activeTab === tab}
-                  onPress={updateActiveTab}
-                />
-              ))}
-            </View>
-            {/* Gray separator line */}
-            <View className="h-px bg-[#969696]" />
-            {/* Green indicator - positioned on top of gray line */}
-            <Animated.View
-              className="absolute bottom-0 h-1 rounded-full bg-[#3ADE53]"
-              style={[animatedIndicatorStyle, { transform: [{ translateY: 2 }] }]}
-            />
-          </View>
-        </View>
+        <AnimatedTabBar
+          tabs={FACILITY_TABS}
+          activeTab={activeTab}
+          onTabChange={(key) => setActiveTab(key as TabType)}
+          containerClassName="mt-6 px-6"
+          tabRowClassName="flex-row items-center pb-3"
+          tabClassName="mr-8"
+          activeTextClassName="text-[13px] font-semibold capitalize text-black"
+          inactiveTextClassName="text-[13px] font-semibold capitalize text-[#969696]"
+          separatorClassName="h-px bg-[#969696]"
+        />
 
         {/* Filter Controls - Only show for events and calendar tabs */}
         {(activeTab === "events" || activeTab === "calendar") && (

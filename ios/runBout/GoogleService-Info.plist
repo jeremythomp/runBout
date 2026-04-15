@@ -3,21 +3,21 @@
 <plist version="1.0">
 <dict>
 	<key>CLIENT_ID</key>
-	<string>321728085481-4aj3ursjsukdfp04phhp66q5s3jl7iha.apps.googleusercontent.com</string>
+	<string>322973058686-dvj9q326o9hkmgm0o59sobuo1civhv69.apps.googleusercontent.com</string>
 	<key>REVERSED_CLIENT_ID</key>
-	<string>com.googleusercontent.apps.321728085481-4aj3ursjsukdfp04phhp66q5s3jl7iha</string>
+	<string>com.googleusercontent.apps.322973058686-dvj9q326o9hkmgm0o59sobuo1civhv69</string>
 	<key>API_KEY</key>
-	<string>AIzaSyDtbVSOtv1Kym1UrFwtFj5i7VkOWy6UWGg</string>
+	<string>AIzaSyBoUbqEiBgv4N43BtLCqc8pTrSAQALseOw</string>
 	<key>GCM_SENDER_ID</key>
-	<string>321728085481</string>
+	<string>322973058686</string>
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.runbout.firebase</string>
+	<string>com.runbout.runboutapp</string>
 	<key>PROJECT_ID</key>
-	<string>my-runbout-app</string>
+	<string>runbout-6ebc5</string>
 	<key>STORAGE_BUCKET</key>
-	<string>my-runbout-app.firebasestorage.app</string>
+	<string>runbout-6ebc5.firebasestorage.app</string>
 	<key>IS_ADS_ENABLED</key>
 	<false></false>
 	<key>IS_ANALYTICS_ENABLED</key>
@@ -29,6 +29,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:321728085481:ios:75fbdb8164df043a311f78</string>
+	<string>1:322973058686:ios:ddf540272b49f68fa77a2f</string>
 </dict>
 </plist>

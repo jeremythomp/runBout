@@ -10,51 +10,27 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 interface SettingItemProps {
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
   onPress?: () => void;
   showArrow?: boolean;
-  value?: string;
   rightElement?: React.ReactNode;
 }
 
-interface SettingSectionProps {
-  title: string;
-  children: React.ReactNode;
-}
-
-const SettingSection: React.FC<SettingSectionProps> = ({ title, children }) => (
-  <View className="mb-6">
-    <Text className="mb-3 px-4 text-sm font-semibold uppercase tracking-wide text-gray-500">
-      {title}
-    </Text>
-    <View className="bg-white">{children}</View>
-  </View>
-);
-
 const SettingItem: React.FC<SettingItemProps> = ({
   label,
-  icon,
   onPress,
   showArrow = true,
-  value,
   rightElement,
 }) => (
   <TouchableOpacity
     onPress={onPress}
     disabled={!onPress}
-    className="flex-row items-center justify-between border-b border-gray-100 px-4 py-4 active:bg-gray-50"
+    className="flex-row items-center justify-between border-b border-gray-300 py-5 active:opacity-70"
   >
-    <View className="flex-row items-center gap-x-3">
-      <View className="h-8 w-8 items-center justify-center">
-        <Ionicons name={icon} size={22} color="#333" />
-      </View>
-      <Text className="text-base text-gray-800">{label}</Text>
-    </View>
+    <Text className="text-base text-gray-900">{label}</Text>
     <View className="flex-row items-center gap-x-2">
-      {value && <Text className="text-sm text-gray-500">{value}</Text>}
       {rightElement}
       {showArrow && onPress && (
-        <Ionicons name="chevron-forward" size={20} color="#969696" />
+        <Ionicons name="chevron-forward" size={18} color="#333" />
       )}
     </View>
   </TouchableOpacity>
@@ -92,9 +68,8 @@ const Settings = () => {
                     await GoogleSignin.signOut();
                   }
                 }
-              } catch (googleError) {
+              } catch {
                 // Silently fail if Google Sign-In is not configured or available
-                console.log("Google Sign-In not available or user not signed in with Google");
               }
               
               // Sign out from Firebase
@@ -147,35 +122,20 @@ const Settings = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]" edges={["top"]}>
-      {/* Header */}
-      <View className="border-b border-gray-100 bg-white px-6 py-4">
+      <View className="px-6 py-4">
         <Text className="text-2xl font-bold text-gray-900">Settings</Text>
       </View>
 
-      <ScrollView 
-        className="flex-1" 
+      <ScrollView
+        className="flex-1"
         showsVerticalScrollIndicator={false}
-        contentContainerClassName="py-6"
+        contentContainerClassName="py-4"
       >
-        {/* Account Section */}
-        <SettingSection title="Account">
-          <SettingItem
-            label="Edit Profile"
-            icon="person-outline"
-            onPress={handleProfile}
-          />
-          <SettingItem
-            label="Notifications"
-            icon="notifications-outline"
-            onPress={handleNotifications}
-          />
-        </SettingSection>
-
-        {/* Notification Preferences */}
-        <SettingSection title="Notification Preferences">
+        <View className="px-6">
+          <SettingItem label="Edit Profile" onPress={handleProfile} />
+          <SettingItem label="Notifications" onPress={handleNotifications} />
           <SettingItem
             label="Push Notifications"
-            icon="phone-portrait-outline"
             showArrow={false}
             rightElement={
               <Switch
@@ -189,7 +149,6 @@ const Settings = () => {
           />
           <SettingItem
             label="Email Notifications"
-            icon="mail-outline"
             showArrow={false}
             rightElement={
               <Switch
@@ -201,43 +160,14 @@ const Settings = () => {
               />
             }
           />
-        </SettingSection>
+          <SettingItem label="Privacy Settings" onPress={handlePrivacy} />
+          <SettingItem label="Security" onPress={handleSecurity} />
+          <SettingItem label="Help & Support" onPress={handleHelp} />
+          <SettingItem label="About" onPress={handleAbout} />
+          <SettingItem label="Terms of Service" onPress={handleTerms} />
+        </View>
 
-        {/* Privacy & Security */}
-        <SettingSection title="Privacy & Security">
-          <SettingItem
-            label="Privacy Settings"
-            icon="lock-closed-outline"
-            onPress={handlePrivacy}
-          />
-          <SettingItem
-            label="Security"
-            icon="shield-checkmark-outline"
-            onPress={handleSecurity}
-          />
-        </SettingSection>
-
-        {/* Support */}
-        <SettingSection title="Support">
-          <SettingItem
-            label="Help & Support"
-            icon="help-circle-outline"
-            onPress={handleHelp}
-          />
-          <SettingItem
-            label="About"
-            icon="information-circle-outline"
-            onPress={handleAbout}
-          />
-          <SettingItem
-            label="Terms of Service"
-            icon="document-text-outline"
-            onPress={handleTerms}
-          />
-        </SettingSection>
-
-        {/* Sign Out Button */}
-        <View className="px-4 pb-8 pt-4">
+        <View className="px-6 pb-8 pt-8">
           <Button
             title={signingOut ? "Signing Out..." : "Sign Out"}
             onPress={handleSignOut}
@@ -250,7 +180,6 @@ const Settings = () => {
           />
         </View>
 
-        {/* Version Info */}
         <View className="items-center pb-6">
           <Text className="text-xs text-gray-400">runBout v1.0.0</Text>
         </View>

@@ -30,12 +30,12 @@ const signupFacility = () => {
           className="-mt-2 w-24"
           resizeMode="contain"
         />
-        <View className="mb-12 w-[65%] text-center">
-          <Text className="mb-5 text-center text-5xl font-semibold">
+        <View className="mb-5 w-[65%] text-center">
+          <Text className="text-center text-5xl font-semibold">
             Sign up to Run Bout
           </Text>
         </View>
-        <View className="w-[80%]">
+        <View className="w-[80%] flex-1">
           <SignupFormFacility />
         </View>
       </SafeAreaView>

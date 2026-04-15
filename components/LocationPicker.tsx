@@ -5,6 +5,7 @@ import {
     ActivityIndicator,
     Alert,
     Animated,
+    FlatList,
     Image,
     Modal,
     ScrollView,
@@ -16,6 +17,7 @@ import {
 import MapView, { Marker, Region } from 'react-native-maps';
 import { Facility, findClosestFacility, getAllFacilities } from '@/services/FacilityService';
 import FacilityCard from './FacilityCard';
+import { FacilityMapMarker } from './MapViewComponent';
 
 export interface LocationData {
   latitude: number;
@@ -66,6 +68,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   const [matchedFacility, setMatchedFacility] = useState<(Facility & { distance: number }) | null>(null);
   const [showFacilityCard, setShowFacilityCard] = useState(false);
   const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [showFacilityList, setShowFacilityList] = useState(false);
 
   // Debounce utility function - moved above useCallback to fix dependency issue
   function debounce<T extends (...args: any[]) => any>(func: T, wait: number): T {
@@ -83,14 +86,9 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         try {
           const allFacilities = await getAllFacilities();
           setFacilities(allFacilities);
-          if (allFacilities.length === 0) {
-            console.log('No facilities found in database');
-          }
         } catch (error: any) {
           // Silently handle errors - don't disrupt location picking
-          if (error?.code === 'firestore/permission-denied') {
-            console.warn('Permission denied when loading facilities. Facility detection disabled.');
-          } else {
+          if (error?.code !== 'firestore/permission-denied') {
             console.error('Error loading facilities:', error);
           }
           setFacilities([]); // Set empty array so facility detection doesn't work
@@ -141,10 +139,8 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       setIsSearching(true);
       try {
         const results = await Location.geocodeAsync(query);
-        console.log('Geocode results:', results.length, 'results found for:', query);
         
         if (results.length === 0) {
-          console.log('No geocoding results found');
           setSuggestions([]);
           setShowSuggestions(false);
           setIsSearching(false);
@@ -174,12 +170,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
                 ...suggestion,
                 address: detailedAddress || suggestion.address,
               };
-            } catch (error: any) {
-              // Ignore harmless geocoding warnings (common on iOS Simulator)
-              const errorMessage = error?.message || String(error);
-              if (!errorMessage.includes('default.csv') && !errorMessage.includes('GeoServices')) {
-                console.log('Reverse geocode error for suggestion:', error);
-              }
+            } catch {
               return suggestion;
             }
           })
@@ -191,8 +182,6 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         // Ignore harmless geocoding warnings (common on iOS Simulator)
         const errorMessage = error?.message || String(error);
         if (errorMessage.includes('default.csv') || errorMessage.includes('GeoServices')) {
-          // This is a known iOS Simulator limitation - geocoding may still work
-          console.log('Geocoding warning (expected on simulator):', errorMessage);
           setSuggestions([]);
           setShowSuggestions(false);
         } else {
@@ -282,12 +271,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         address = addressResults[0]
           ? `${addressResults[0].street || ''} ${addressResults[0].city || ''} ${addressResults[0].region || ''}`.trim() || 'Current Location'
           : 'Current Location';
-      } catch (error: any) {
-        // Ignore harmless geocoding warnings (common on iOS Simulator)
-        const errorMessage = error?.message || String(error);
-        if (!errorMessage.includes('default.csv') && !errorMessage.includes('GeoServices')) {
-          console.log('Reverse geocode error for current location:', error);
-        }
+      } catch {
         // Keep default 'Current Location' address
       }
 
@@ -385,12 +369,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         address = addressResults[0]
           ? `${addressResults[0].street || ''} ${addressResults[0].city || ''} ${addressResults[0].region || ''}`.trim() || address
           : address;
-      } catch (error: any) {
-        // Ignore harmless geocoding warnings (common on iOS Simulator)
-        const errorMessage = error?.message || String(error);
-        if (!errorMessage.includes('default.csv') && !errorMessage.includes('GeoServices')) {
-          console.log('Reverse geocode error for map press:', error);
-        }
+      } catch {
         // Keep coordinate-based address
       }
 
@@ -456,17 +435,35 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   const closeModal = () => {
     setIsModalVisible(false);
     setHasUserSelected(false);
-    // Clean up search state
     setSearchQuery('');
     setSuggestions([]);
     setShowSuggestions(false);
-    // Clean up facility state
     setMatchedFacility(null);
     setShowFacilityCard(false);
+    setShowFacilityList(false);
   };
 
   const handleFacilityCardDismiss = () => {
     setShowFacilityCard(false);
+  };
+
+  const handleFacilitySelect = (facility: Facility) => {
+    const locationData: LocationData = {
+      latitude: facility.location.latitude,
+      longitude: facility.location.longitude,
+      address: facility.address || facility.location.address,
+      facilityId: facility.id,
+      facilityName: facility.facilityName,
+    };
+    onLocationSelect(locationData);
+    setShowFacilityList(false);
+    setIsModalVisible(false);
+    setSearchQuery('');
+    setSuggestions([]);
+    setShowSuggestions(false);
+    setMatchedFacility(null);
+    setShowFacilityCard(false);
+    setHasUserSelected(false);
   };
 
   const displayText = selectedLocation?.address || placeholder;
@@ -548,6 +545,21 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
                   pinColor="#00B0FF"
                 />
               )}
+
+              {!disableFacilityDetection && facilities.map((facility) => (
+                <Marker
+                  key={`facility-${facility.id}`}
+                  coordinate={{
+                    latitude: facility.location.latitude,
+                    longitude: facility.location.longitude,
+                  }}
+                  anchor={{ x: 0.5, y: 1 }}
+                  tracksViewChanges={false}
+                  onPress={() => handleFacilitySelect(facility)}
+                >
+                  <FacilityMapMarker isSelected={false} />
+                </Marker>
+              ))}
             </MapView>
 
             {/* Floating Search Bar */}
@@ -677,6 +689,132 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
                 />
               )}
             </TouchableOpacity>
+
+            {/* Floating Facilities Button */}
+            {!disableFacilityDetection && facilities.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setShowFacilityList(prev => !prev)}
+                style={{
+                  position: 'absolute',
+                  bottom: selectedLocation ? 100 : 30,
+                  left: 20,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: showFacilityList ? '#22272D' : '#00B0FF',
+                  borderRadius: 28,
+                  paddingHorizontal: 18,
+                  paddingVertical: 14,
+                  shadowColor: '#22272D',
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.2,
+                  shadowRadius: 8,
+                  elevation: 8,
+                }}
+              >
+                <Text style={{ color: 'white', fontWeight: '600', fontSize: 14 }}>
+                  {showFacilityList ? 'Close' : 'Facilities'}
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Facility List Bottom Sheet */}
+            {showFacilityList && !disableFacilityDetection && (
+              <View
+                style={{
+                  position: 'absolute',
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  height: '62%',
+                  backgroundColor: 'white',
+                  borderTopLeftRadius: 20,
+                  borderTopRightRadius: 20,
+                  shadowColor: '#22272D',
+                  shadowOffset: { width: 0, height: -4 },
+                  shadowOpacity: 0.15,
+                  shadowRadius: 12,
+                  elevation: 16,
+                  zIndex: 998,
+                }}
+              >
+                {/* Handle */}
+                <View style={{ alignItems: 'center', paddingTop: 12, paddingBottom: 4 }}>
+                  <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: '#D9D9D9' }} />
+                </View>
+
+                {/* Header */}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingHorizontal: 20,
+                    paddingVertical: 12,
+                    borderBottomWidth: 1,
+                    borderBottomColor: '#EBEFF2',
+                  }}
+                >
+                  <Text style={{ fontSize: 17, fontWeight: '600', color: '#22272D' }}>
+                    Select a Facility
+                  </Text>
+                  <TouchableOpacity onPress={() => setShowFacilityList(false)}>
+                    <Text style={{ fontSize: 15, color: '#00B0FF', fontWeight: '500' }}>Close</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Facility rows */}
+                <FlatList
+                  data={facilities}
+                  keyExtractor={(item) => item.id}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  renderItem={({ item, index }) => (
+                    <TouchableOpacity
+                      onPress={() => handleFacilitySelect(item)}
+                      style={{
+                        paddingHorizontal: 20,
+                        paddingVertical: 14,
+                        borderBottomWidth: index < facilities.length - 1 ? 1 : 0,
+                        borderBottomColor: '#EBEFF2',
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                        <Text
+                          style={{ fontSize: 15, fontWeight: '600', color: '#22272D', flex: 1 }}
+                          numberOfLines={1}
+                        >
+                          {item.facilityName}
+                        </Text>
+                        <View
+                          style={{
+                            backgroundColor: '#E6F7FF',
+                            borderRadius: 12,
+                            paddingHorizontal: 10,
+                            paddingVertical: 3,
+                            marginLeft: 8,
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '600', color: '#00B0FF' }}>
+                            {item.facilityType}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text
+                        style={{ fontSize: 13, color: '#969696' }}
+                        numberOfLines={1}
+                      >
+                        {item.address || item.location.address}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  ListEmptyComponent={
+                    <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+                      <Text style={{ fontSize: 14, color: '#969696' }}>No facilities available</Text>
+                    </View>
+                  }
+                />
+              </View>
+            )}
 
             {/* Floating Location Info Box */}
             <Animated.View

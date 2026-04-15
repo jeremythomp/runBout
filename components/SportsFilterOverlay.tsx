@@ -11,8 +11,8 @@ import Animated, {
 } from 'react-native-reanimated';
 
 interface SportsFilterOverlayProps {
-  onSportSelect?: (sportId: string) => void;
-  selectedSport?: string;
+  onToggleSport: (sportId: string) => void;
+  selectedSports: string[];
 }
 
 interface AnimatedSportButtonProps {
@@ -22,51 +22,44 @@ interface AnimatedSportButtonProps {
   iconSource: any;
 }
 
+const SPORTS_PER_ROW = 5;
+
 const AnimatedSportButton: React.FC<AnimatedSportButtonProps> = ({
-  sportId,
   isSelected,
   onPress,
   iconSource,
 }) => {
   const scale = useSharedValue(1);
-  const backgroundColor = useSharedValue(0);
-  
-  // Update animations when selection changes
+  const selectedProgress = useSharedValue(0);
+
   useEffect(() => {
-    scale.value = withSpring(isSelected ? 1.1 : 1, {
+    scale.value = withSpring(isSelected ? 1.08 : 1, {
       damping: 15,
       stiffness: 150,
     });
-    backgroundColor.value = withTiming(isSelected ? 1 : 0, {
-      duration: 200,
-    });
-  }, [isSelected, scale, backgroundColor]);
+    selectedProgress.value = withTiming(isSelected ? 1 : 0, { duration: 200 });
+  }, [isSelected, scale, selectedProgress]);
 
-  const animatedButtonStyle = useAnimatedStyle(() => {
-    return {
-      transform: [{ scale: scale.value }],
-      backgroundColor: interpolateColor(
-        backgroundColor.value,
-        [0, 1],
-        ['transparent', '#00B0FF']
-      ),
-    };
-  });
+  const animatedButtonStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+    backgroundColor: interpolateColor(
+      selectedProgress.value,
+      [0, 1],
+      ['transparent', '#00B0FF']
+    ),
+  }));
 
-  const animatedIconStyle = useAnimatedStyle(() => {
-    return {
-      tintColor: interpolateColor(
-        backgroundColor.value,
-        [0, 1],
-        ['#333', 'white']
-      ),
-    };
-  });
+  const animatedIconStyle = useAnimatedStyle(() => ({
+    tintColor: interpolateColor(
+      selectedProgress.value,
+      [0, 1],
+      ['#333333', '#FFFFFF']
+    ),
+  }));
 
   const handlePress = () => {
-    // Add a small press animation
-    scale.value = withSpring(0.95, { damping: 10, stiffness: 200 }, () => {
-      scale.value = withSpring(isSelected ? 1.1 : 1, {
+    scale.value = withSpring(0.9, { damping: 10, stiffness: 200 }, () => {
+      scale.value = withSpring(isSelected ? 1 : 1.08, {
         damping: 15,
         stiffness: 150,
       });
@@ -75,20 +68,14 @@ const AnimatedSportButton: React.FC<AnimatedSportButtonProps> = ({
   };
 
   return (
-    <TouchableOpacity onPress={handlePress}>
+    <TouchableOpacity onPress={handlePress} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
       <Animated.View
-        className="h-12 w-14 items-center justify-center rounded-3xl"
+        className="h-10 w-14 items-center justify-center rounded-3xl"
         style={animatedButtonStyle}
       >
         <Animated.Image
           source={iconSource}
-          style={[
-            {
-              width: 24,
-              height: 24,
-            },
-            animatedIconStyle,
-          ]}
+          style={[{ width: 22, height: 22 }, animatedIconStyle]}
           resizeMode="contain"
         />
       </Animated.View>
@@ -96,225 +83,130 @@ const AnimatedSportButton: React.FC<AnimatedSportButtonProps> = ({
   );
 };
 
-const SportsFilterOverlay: React.FC<SportsFilterOverlayProps> = ({ 
-  onSportSelect, 
-  selectedSport
+const SportsFilterOverlay: React.FC<SportsFilterOverlayProps> = ({
+  onToggleSport,
+  selectedSports,
 }) => {
   const userSports = useUserSportsInterests();
   const isLoading = useSportsLoading();
   const loadUserSportsInterests = useLoadUserSportsInterests();
-  
-  // State for expanded/collapsed overlay
+
   const [isExpanded, setIsExpanded] = useState(false);
-  
-  // Animation values for the container
+
   const containerOpacity = useSharedValue(0);
   const containerTranslateY = useSharedValue(-20);
-  const containerHeight = useSharedValue(60); // Initial height for single row
+  const containerHeight = useSharedValue(57);
 
   useEffect(() => {
-    // Load user sports interests when component mounts
     loadUserSportsInterests();
   }, [loadUserSportsInterests]);
 
   useEffect(() => {
-    // Animate container entrance when sports are loaded
     if (!isLoading && userSports.length > 0) {
       containerOpacity.value = withTiming(1, { duration: 300 });
-      containerTranslateY.value = withSpring(0, {
-        damping: 15,
-        stiffness: 100,
-      });
+      containerTranslateY.value = withSpring(0, { damping: 15, stiffness: 100 });
     }
   }, [isLoading, userSports.length, containerOpacity, containerTranslateY]);
 
-  // Handle container height animation when expanded/collapsed
   useEffect(() => {
-    const totalSports = userSports.length;
-    const sportsPerRow = 5;
-    const rows = Math.ceil(totalSports / sportsPerRow);
-    const rowsHeight = rows * 60 + (rows - 1) * 8; // 60px per row + 8px gap between rows
-    const collapseButtonHeight = 40; // Height for collapse button area (8px margin + 32px button)
-    const expandedHeight = rowsHeight + collapseButtonHeight;
-    
-    containerHeight.value = withSpring(
-      isExpanded ? expandedHeight : 60,
-      {
-        damping: 15,
-        stiffness: 100,
-      }
-    );
+    if (isExpanded) {
+      const totalRows = Math.ceil(userSports.length / SPORTS_PER_ROW);
+      // 57px per row + 8px gap between rows + 12px vertical padding (top+bottom 6px each)
+      const expandedHeight = totalRows * 57 + (totalRows - 1) * 8 + 12;
+      containerHeight.value = withSpring(expandedHeight, { damping: 15, stiffness: 100 });
+    } else {
+      containerHeight.value = withSpring(57, { damping: 15, stiffness: 100 });
+    }
   }, [isExpanded, userSports.length, containerHeight]);
 
-  const animatedContainerStyle = useAnimatedStyle(() => {
-    return {
-      opacity: containerOpacity.value,
-      transform: [{ translateY: containerTranslateY.value }],
-    };
-  });
+  const animatedWrapperStyle = useAnimatedStyle(() => ({
+    opacity: containerOpacity.value,
+    transform: [{ translateY: containerTranslateY.value }],
+  }));
 
-  const animatedInnerContainerStyle = useAnimatedStyle(() => {
-    return {
-      height: containerHeight.value,
-    };
-  });
+  const animatedContainerStyle = useAnimatedStyle(() => ({
+    height: containerHeight.value,
+  }));
 
   if (isLoading || userSports.length === 0) {
     return null;
   }
 
-  // Function to chunk array into groups
-  const chunkArray = (array: string[], size: number) => {
-    const chunks = [];
+  const chunkArray = (array: string[], size: number): string[][] => {
+    const chunks: string[][] = [];
     for (let i = 0; i < array.length; i += size) {
       chunks.push(array.slice(i, i + size));
     }
     return chunks;
   };
 
-  // Rearrange sports to ensure selected sport is always visible
-  const getDisplaySports = () => {
-    if (!selectedSport) {
-      return isExpanded ? userSports : userSports.slice(0, 4);
-    }
-
-    // Create a new array with selected sport first
-    const reorderedSports = [
-      selectedSport,
-      ...userSports.filter(sport => sport !== selectedSport)
-    ];
-
-    if (isExpanded) {
-      return reorderedSports;
-    } else {
-      // When collapsed, show selected sport + up to 3 more sports
-      return reorderedSports.slice(0, 4);
-    }
-  };
-
-  // Get sports to display based on expanded state and selection
-  const displaySports = getDisplaySports();
-  const sportsRows = chunkArray(displaySports, 5);
+  // Collapsed: show first SPORTS_PER_ROW sports only; expanded: show all
+  const displaySports = isExpanded ? userSports : userSports.slice(0, SPORTS_PER_ROW);
+  const sportsRows = chunkArray(displaySports, SPORTS_PER_ROW);
+  const hasMoreSports = userSports.length > SPORTS_PER_ROW;
 
   return (
-    <Animated.View 
+    <Animated.View
       className="absolute left-4 right-4 top-4 z-20"
-      style={animatedContainerStyle}
+      style={animatedWrapperStyle}
     >
-      <Animated.View 
-        className="overflow-hidden rounded-2xl bg-white px-4 py-3"
-        style={animatedInnerContainerStyle}
+      <Animated.View
+        className="overflow-hidden rounded-[10px] bg-white px-3"
+        style={animatedContainerStyle}
       >
         {sportsRows.map((row, rowIndex) => (
-          <Animated.View 
+          <Animated.View
             key={rowIndex}
             className="flex-row items-center justify-between"
-            style={{ 
-              marginBottom: rowIndex < sportsRows.length - 1 ? 8 : 0 
+            style={{
+              height: 57,
+              marginTop: rowIndex > 0 ? 8 : 0,
             }}
           >
-            {row.map((sportId) => {
-              const isSelected = selectedSport === sportId;
-              const iconSource = SPORTS_ICONS[sportId as keyof typeof SPORTS_ICONS];
-              
-              if (!iconSource) return null;
-              
-              return (
-                <AnimatedSportButton
-                  key={sportId}
-                  sportId={sportId}
-                  isSelected={isSelected}
-                  onPress={() => onSportSelect?.(sportId)}
-                  iconSource={iconSource}
-                />
-              );
-            })}
-            
-            {/* Add settings icon to first row if not expanded */}
-            {rowIndex === 0 && !isExpanded && (
-              <>
-                {/* Fill remaining slots with spacers if needed */}
-                {Array.from({ length: 5 - row.length }).map((_, index) => (
-                  <Animated.View key={`spacer-${index}`} className="h-12 w-14" />
+            {/* Sport buttons */}
+            <Animated.View className="flex-1 flex-row items-center justify-around">
+              {row.map((sportId) => {
+                const iconSource = SPORTS_ICONS[sportId as keyof typeof SPORTS_ICONS];
+                if (!iconSource) return null;
+                return (
+                  <AnimatedSportButton
+                    key={sportId}
+                    sportId={sportId}
+                    isSelected={selectedSports.includes(sportId)}
+                    onPress={() => onToggleSport(sportId)}
+                    iconSource={iconSource}
+                  />
+                );
+              })}
+
+              {/* Fill empty slots in last row so filter icon stays right-aligned */}
+              {rowIndex === sportsRows.length - 1 &&
+                row.length < SPORTS_PER_ROW &&
+                Array.from({ length: SPORTS_PER_ROW - row.length }).map((_, i) => (
+                  <Animated.View key={`spacer-${i}`} className="h-10 w-14" />
                 ))}
-                
-                {/* Settings icon - always show when not expanded */}
-                <TouchableOpacity 
-                  className="h-12 w-12 items-center justify-center rounded-full"
-                  onPress={() => setIsExpanded(true)}
-                >
-                  <Animated.View
-                    style={{
-                      transform: [{ scale: 1 }],
-                    }}
-                  >
-                    <Image
-                      source={getUiIcon('filters')}
-                      style={{
-                        width: 24,
-                        height: 24,
-                        tintColor: '#333',
-                      }}
-                      resizeMode="contain"
-                    />
-                  </Animated.View>
-                </TouchableOpacity>
-              </>
+            </Animated.View>
+
+            {/* Filter icon — only on the first row, only when there are more sports */}
+            {rowIndex === 0 && hasMoreSports && (
+              <TouchableOpacity
+                className="ml-1 h-11 w-11 items-center justify-center rounded-full"
+                onPress={() => setIsExpanded((prev) => !prev)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Image
+                  source={getUiIcon('filters')}
+                  style={{
+                    width: 22,
+                    height: 22,
+                    tintColor: isExpanded ? '#00B0FF' : '#333333',
+                  }}
+                  resizeMode="contain"
+                />
+              </TouchableOpacity>
             )}
           </Animated.View>
         ))}
-        
-        {/* Collapse button when expanded */}
-        {isExpanded && (
-          <Animated.View className="mt-2 flex-row justify-center">
-            <TouchableOpacity 
-              className="h-8 w-20 items-center justify-center rounded-full bg-gray-100"
-              onPress={() => setIsExpanded(false)}
-            >
-              <Animated.View
-                style={{
-                  transform: [{ rotate: '180deg' }],
-                }}
-              >
-                <Image
-                  source={getUiIcon('filters')}
-                  style={{
-                    width: 16,
-                    height: 16,
-                    tintColor: '#666',
-                  }}
-                  resizeMode="contain"
-                />
-              </Animated.View>
-            </TouchableOpacity>
-          </Animated.View>
-        )}
-        
-        {/* Expand button when a sport is selected and not expanded */}
-        {selectedSport && !isExpanded && (
-          <Animated.View className="absolute right-4 top-3">
-            <TouchableOpacity 
-              className="h-12 w-12 items-center justify-center rounded-full"
-              onPress={() => setIsExpanded(true)}
-            >
-              <Animated.View
-                style={{
-                  transform: [{ scale: 1 }],
-                }}
-              >
-                <Image
-                  source={getUiIcon('filters')}
-                  style={{
-                    width: 24,
-                    height: 24,
-                    tintColor: '#333',
-                  }}
-                  resizeMode="contain"
-                />
-              </Animated.View>
-            </TouchableOpacity>
-          </Animated.View>
-        )}
       </Animated.View>
     </Animated.View>
   );

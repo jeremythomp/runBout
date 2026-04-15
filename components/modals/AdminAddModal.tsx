@@ -187,7 +187,7 @@ export default function AdminAddModal({
             </View>
 
             {/* Content */}
-            <ScrollView className="px-6 py-4">
+            <ScrollView className="px-6 py-4" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
               <Text className="mb-4 text-sm text-gray-600">
                 Add a new administrator for your facility
               </Text>

@@ -24,9 +24,10 @@ const EventCardGradient: React.FC<EventCardGradientProps> = ({
 
   // Fetch participant user data
   useEffect(() => {
+    let cancelled = false;
     const fetchParticipants = async () => {
       if (!event.participants || event.participants.length === 0) {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
         return;
       }
 
@@ -53,15 +54,16 @@ const EventCardGradient: React.FC<EventCardGradientProps> = ({
           });
 
         const participantUsers = await Promise.all(participantPromises);
-        setParticipants(participantUsers);
+        if (!cancelled) setParticipants(participantUsers);
       } catch (error) {
         console.error("Error fetching participants:", error);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchParticipants();
+    return () => { cancelled = true; };
   }, [event.participants]);
 
   // Get user initials for avatar

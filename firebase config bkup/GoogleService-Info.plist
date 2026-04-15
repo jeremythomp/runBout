@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>321728085481-4aj3ursjsukdfp04phhp66q5s3jl7iha.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.321728085481-4aj3ursjsukdfp04phhp66q5s3jl7iha</string>
+	<key>API_KEY</key>
+	<string>AIzaSyDtbVSOtv1Kym1UrFwtFj5i7VkOWy6UWGg</string>
+	<key>GCM_SENDER_ID</key>
+	<string>321728085481</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.jeremythompson.runboutapp</string>
+	<key>PROJECT_ID</key>
+	<string>my-runbout-app</string>
+	<key>STORAGE_BUCKET</key>
+	<string>my-runbout-app.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:321728085481:ios:75fbdb8164df043a311f78</string>
+</dict>
+</plist>

@@ -3,7 +3,7 @@ import { useClearSearchResults, useIsSearching, useLoadAllUsers, useSearchError,
 import { Ionicons } from "@expo/vector-icons";
 import { getAuth } from "@react-native-firebase/auth";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 
 interface AddFriendModalProps {
   visible: boolean;
@@ -25,6 +25,7 @@ export default function AddFriendModal({
   const [isAddingFriend, setIsAddingFriend] = useState(false);
   const [addedFriendName, setAddedFriendName] = useState<string>("");
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Global user store hooks
   const searchResults = useSearchResults();
@@ -46,6 +47,14 @@ export default function AddFriendModal({
     }
     return Math.abs(hash);
   };
+
+  // Clear pending timeouts on unmount
+  useEffect(() => {
+    return () => {
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+      if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    };
+  }, []);
 
   // Load all users when modal opens
   useEffect(() => {
@@ -120,7 +129,7 @@ export default function AddFriendModal({
       onFriendAdded(friend.displayName);
       
       // Show success message for 2 seconds then close modal
-      setTimeout(() => {
+      closeTimeoutRef.current = setTimeout(() => {
         handleCloseModal();
         setAddedFriendName("");
       }, 2000);
@@ -204,7 +213,10 @@ export default function AddFriendModal({
       presentationStyle="pageSheet"
       onRequestClose={handleCloseModal}
     >
-      <View className="flex-1 bg-white">
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        className="flex-1 bg-white"
+      >
         {/* Header */}
         <View className="flex-row items-center justify-between border-b border-gray-200 px-4 py-3">
           <TouchableOpacity onPress={handleCloseModal}>
@@ -275,7 +287,7 @@ export default function AddFriendModal({
                     <Text className="mb-3 text-sm text-gray-500">
                       Found {searchResults.length} user{searchResults.length !== 1 ? 's' : ''}
                     </Text>
-                    <ScrollView showsVerticalScrollIndicator={false}>
+                    <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                       {searchResults.map(renderSearchResult)}
                     </ScrollView>
                   </View>
@@ -295,7 +307,7 @@ export default function AddFriendModal({
             </>
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

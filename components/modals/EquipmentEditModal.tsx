@@ -203,7 +203,7 @@ export default function EquipmentEditModal({
             </View>
 
             {/* Content */}
-            <ScrollView className="px-6 py-4">
+            <ScrollView className="px-6 py-4" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
               <Text className="mb-4 text-sm text-gray-600">
                 Manage equipment available for rental
               </Text>

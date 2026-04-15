@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "skills": {
+    "firebase": {
+      "source": "sickn33/antigravity-awesome-skills",
+      "sourceType": "github",
+      "computedHash": "7baaffa06a0da7b669ba88444c21e0c60fbc12906bf4249a04f25b33b3477440"
+    },
+    "vercel-react-native-skills": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "computedHash": "2e9088a7333666d8c2833b8ff58bd51b955501c42b4c7244f72b4cbf22dafcc4"
+    }
+  }
+}

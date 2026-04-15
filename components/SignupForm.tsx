@@ -11,16 +11,32 @@ import { Controller, useForm } from "react-hook-form";
 import {
     Alert,
     Image,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
+    Keyboard,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
 import { TextInput } from "react-native-gesture-handler";
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import SocialCard from "./SocialCard";
 
+
+const mapFirebaseAuthError = (code?: string): string => {
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/weak-password':
+      return 'Password is too weak. Please choose a stronger password.';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your connection and try again.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please try again later.';
+    default:
+      return 'Registration failed. Please try again.';
+  }
+};
 
 interface SignupFormProps {
   onSubmit?: (data: SignupFormData) => void;
@@ -53,7 +69,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
   useEffect(() => {
     // Configure Google Sign-In
     GoogleSignin.configure({
-      webClientId: '321728085481-q4j1sjne0ks92rlsbc10ms0uurejtkki.apps.googleusercontent.com',
+      webClientId: '322973058686-vb0bl270js0mdkjb56ulghjstq8avrim.apps.googleusercontent.com',
     });
   }, []);
 
@@ -66,7 +82,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
       // Check if user already exists
       const signInMethods = await fetchSignInMethodsForEmail(auth, data.email);
       if (signInMethods.length > 0) {
-        alert("An account with this email already exists. Please use a different email or try logging in.");
+        Alert.alert("Account Exists", "An account with this email already exists. Please use a different email or try logging in.");
         return;
       }
 
@@ -96,17 +112,18 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
         updatedAt: serverTimestamp()
       });
 
-      alert("Account created successfully! You are now logged in.");
-      
+      Alert.alert("Success", "Account created successfully! You are now logged in.");
+
     } catch (e: any) {
       const err = e as FirebaseError;
-      alert("Registration failed: " + err.message);
+      Alert.alert("Registration Failed", mapFirebaseAuthError(err.code));
     } finally {
       setLoading(false);
     }
   };
 
   const handleFormSubmit = async (data: SignupFormData) => {
+    Keyboard.dismiss();
     await signUp(data);
     if (onSubmit) {
       onSubmit(data);
@@ -221,15 +238,13 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
   };
 
   return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      className="gap-y-4"
+    <KeyboardAwareScrollView
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingBottom: 40 }}
+      extraScrollHeight={20}
+      enableOnAndroid
     >
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: 20 }}
-      >
         <View className="gap-y-4">
           <View className="flex-row items-center gap-x-2">
             <Controller
@@ -501,14 +516,12 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
             />
           </View>
         </View>
-      </ScrollView>
-
       {/* Terms and Conditions Modal */}
       <TermsAndConditionsModal
         visible={termsModalVisible}
         onClose={() => setTermsModalVisible(false)}
       />
-    </KeyboardAvoidingView>
+    </KeyboardAwareScrollView>
   );
 };
 

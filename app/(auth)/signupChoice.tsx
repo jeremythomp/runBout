@@ -81,6 +81,19 @@ const signupChoice = () => {
             </TouchableOpacity>
           </View>
           </View>
+
+          {/* Login link */}
+          <View className="mt-6 items-center">
+            <Text className="text-center text-base text-black">
+              Already have an account?{" "}
+              <Text 
+                className="font-semibold text-[#00B0FF] underline"
+                onPress={() => router.push('/login')}
+              >
+                Log in
+              </Text>
+            </Text>
+          </View>
         </View>
       </SafeAreaView>
     </ImageBackground>

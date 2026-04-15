@@ -2,10 +2,12 @@ import BookingRequestCard from "@/components/BookingRequestCard";
 import ParticipationRequestCard from "@/components/ParticipationRequestCard";
 import { BookingRequest, ParticipationRequest } from "@/schemas/request";
 import {
+  useApproveRequest,
   useBookingRequests,
   useIsLoadingRequests,
   useLoadAllRequestsForFacility,
   useParticipationRequests,
+  useRejectRequest,
   useUpdateRequestStatus,
 } from "@/stores/requestStore";
 import { useCurrentUser } from "@/stores/userStore";
@@ -25,6 +27,8 @@ const RequestsTab: React.FC = () => {
   const isLoading = useIsLoadingRequests();
   const loadAllRequests = useLoadAllRequestsForFacility();
   const updateStatus = useUpdateRequestStatus();
+  const approveRequest = useApproveRequest();
+  const rejectRequest = useRejectRequest();
 
   // Load requests on mount
   useEffect(() => {
@@ -45,17 +49,34 @@ const RequestsTab: React.FC = () => {
     }
   }, [currentUser?.id, loadAllRequests]);
 
-  // Handle status update
-  const handleStatusUpdate = useCallback(
+  // Handle status update for participation requests (generic path)
+  const handleParticipationStatusUpdate = useCallback(
     async (requestId: string, status: "approved" | "rejected") => {
       try {
         await updateStatus(requestId, status);
       } catch (error) {
-        console.error("Error updating request status:", error);
+        console.error("Error updating participation request status:", error);
         throw error;
       }
     },
     [updateStatus]
+  );
+
+  // Handle booking request approve/reject (triggers event creation on approval)
+  const handleBookingStatusUpdate = useCallback(
+    async (requestId: string, status: "approved" | "rejected") => {
+      try {
+        if (status === "approved") {
+          await approveRequest(requestId);
+        } else {
+          await rejectRequest(requestId);
+        }
+      } catch (error) {
+        console.error("Error updating booking request status:", error);
+        throw error;
+      }
+    },
+    [approveRequest, rejectRequest]
   );
 
   // Filter requests based on selected filter
@@ -139,7 +160,7 @@ const RequestsTab: React.FC = () => {
                 <BookingRequestCard
                   key={request.id}
                   request={request as BookingRequest & { id: string }}
-                  onStatusUpdate={handleStatusUpdate}
+                  onStatusUpdate={handleBookingStatusUpdate}
                 />
               );
             } else {
@@ -147,7 +168,7 @@ const RequestsTab: React.FC = () => {
                 <ParticipationRequestCard
                   key={request.id}
                   request={request as ParticipationRequest & { id: string }}
-                  onStatusUpdate={handleStatusUpdate}
+                  onStatusUpdate={handleParticipationStatusUpdate}
                 />
               );
             }

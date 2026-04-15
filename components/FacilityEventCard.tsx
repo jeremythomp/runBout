@@ -34,10 +34,12 @@ const FacilityEventCard: React.FC<FacilityEventCardProps> = ({
 
   // Fetch creator information
   useEffect(() => {
+    let cancelled = false;
     const fetchCreator = async () => {
       try {
         const db = getFirestore();
         const userDoc = await getDoc(doc(db, "users", event.createdByUserId));
+        if (cancelled) return;
         if (userDoc.exists()) {
           const userData = userDoc.data();
           const displayName =
@@ -55,21 +57,16 @@ const FacilityEventCard: React.FC<FacilityEventCardProps> = ({
             initials = (nameParts[0][0] + (nameParts[0][1] || "")).toUpperCase();
           }
 
-          setCreatorInfo({
-            displayName,
-            initials,
-          });
+          setCreatorInfo({ displayName, initials });
         }
       } catch (error) {
         console.error("Error fetching creator:", error);
-        setCreatorInfo({
-          displayName: "Unknown",
-          initials: "??",
-        });
+        if (!cancelled) setCreatorInfo({ displayName: "Unknown", initials: "??" });
       }
     };
 
     fetchCreator();
+    return () => { cancelled = true; };
   }, [event.createdByUserId]);
 
   // Generate consistent avatar color based on creator ID

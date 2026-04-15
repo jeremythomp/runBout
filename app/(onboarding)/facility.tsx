@@ -11,6 +11,7 @@ import {
   Alert,
   Image,
   ImageBackground,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   SafeAreaView,
@@ -236,10 +237,16 @@ const FacilityOnboarding = () => {
     >
       <StatusBar barStyle="light-content" />
       <SafeAreaView className="flex-1">
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          className="flex-1"
+        >
         <ScrollView
           className="flex-1"
           contentContainerStyle={{ paddingBottom: 40 }}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           {/* Back Arrow */}
           <View className="px-6 pt-3">
@@ -333,6 +340,7 @@ const FacilityOnboarding = () => {
             </TouchableOpacity>
           </View>
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
 
       {/* Time Picker Modal - iOS */}

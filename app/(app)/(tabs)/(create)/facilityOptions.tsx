@@ -6,6 +6,8 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   Text,
   TextInput,
@@ -32,15 +34,17 @@ const FacilityOptions = () => {
     otherNotes: "",
   });
 
-  // Parse event data
-  const data: CreateEventFormData | null = eventData
-    ? JSON.parse(eventData as string)
-    : null;
+  let data: CreateEventFormData | null = null;
+  try {
+    data = eventData ? JSON.parse(eventData as string) : null;
+  } catch {
+    // Malformed route params - go back to start of create flow
+    router.replace("/(app)/(tabs)/(create)");
+  }
 
   useEffect(() => {
     const loadFacility = async () => {
       if (!data?.location) {
-        console.warn("No location data found for facility options");
         router.replace({
           pathname: "/(app)/(tabs)/(create)/confirm",
           params: { eventData: eventData as string },
@@ -51,10 +55,8 @@ const FacilityOptions = () => {
       try {
         const [latitude, longitude] = data.location.coordinates;
         const closestFacility = await findClosestFacility(latitude, longitude);
-        
+
         if (!closestFacility) {
-          // No facility found, proceed to confirm page
-          console.log("No facility found near location, proceeding to confirm page");
           router.replace({
             pathname: "/(app)/(tabs)/(create)/confirm",
             params: { eventData: eventData as string },
@@ -63,8 +65,7 @@ const FacilityOptions = () => {
         }
 
         setFacility(closestFacility);
-        
-        // Initialize equipment quantities to 0
+
         const initialQuantities: Record<string, number> = {};
         if (closestFacility.equipment) {
           closestFacility.equipment.forEach((item) => {
@@ -76,26 +77,24 @@ const FacilityOptions = () => {
           equipmentQuantities: initialQuantities,
         }));
 
-        // Set default field type if available
-        if (closestFacility.facilityFeatures && closestFacility.facilityFeatures.length > 0) {
+        if (
+          closestFacility.facilityFeatures &&
+          closestFacility.facilityFeatures.length > 0
+        ) {
           setOptions((prev) => ({
             ...prev,
             selectedFieldType: closestFacility.facilityFeatures![0].name,
           }));
         } else {
-          // Default to facility type if no features
           setOptions((prev) => ({
             ...prev,
             selectedFieldType: closestFacility.facilityType,
           }));
         }
       } catch (error: any) {
-        console.error("Error loading facility:", error);
-        // Don't show alert for permission errors, just proceed to confirm
-        if (error?.code === 'firestore/permission-denied') {
-          console.warn("Permission denied when loading facility, proceeding to confirm page");
+        if (error?.code !== "firestore/permission-denied") {
+          console.error("Error loading facility:", error);
         }
-        // Proceed to confirm page instead of going back
         router.replace({
           pathname: "/(app)/(tabs)/(create)/confirm",
           params: { eventData: eventData as string },
@@ -120,12 +119,16 @@ const FacilityOptions = () => {
     });
   };
 
-  const handleEquipmentQuantityChange = (equipmentName: string, delta: number) => {
+  const handleEquipmentQuantityChange = (
+    equipmentName: string,
+    delta: number
+  ) => {
     setOptions((prev) => {
       const currentQty = prev.equipmentQuantities[equipmentName] || 0;
-      const maxQty = facility?.equipment?.find((e) => e.name === equipmentName)?.quantity || 0;
+      const maxQty =
+        facility?.equipment?.find((e) => e.name === equipmentName)?.quantity ||
+        0;
       const newQty = Math.max(0, Math.min(maxQty, currentQty + delta));
-      
       return {
         ...prev,
         equipmentQuantities: {
@@ -142,7 +145,6 @@ const FacilityOptions = () => {
       return;
     }
 
-    // Navigate to confirm page with updated event data (including facility options)
     const updatedData = {
       ...data,
       facilityOptions: {
@@ -164,8 +166,8 @@ const FacilityOptions = () => {
 
   if (loading) {
     return (
-      <SafeAreaView className="flex-1 bg-[#EBEFF2]">
-        <View className="flex-1 items-center justify-center">
+      <SafeAreaView style={{ flex: 1, backgroundColor: "#EBEFF2" }}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <ActivityIndicator size="large" color="#00B0FF" />
         </View>
       </SafeAreaView>
@@ -181,383 +183,487 @@ const FacilityOptions = () => {
   const equipment = facility.equipment || [];
 
   return (
-    <SafeAreaView className="flex-1 bg-[#EBEFF2]">
-      {/* Header */}
-      <View style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 46, paddingTop: 45, paddingBottom: 0 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-          <TouchableOpacity onPress={() => router.back()} style={{ width: 24, height: 24 }}>
-            <Ionicons name="arrow-back" size={24} color="#000000" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }} />
-          <Text 
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#EBEFF2" }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+      >
+        <ScrollView
+          style={{ flex: 1 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
+          {/* ── Header ── */}
+          <View
             style={{
-              fontSize: 10,
-              fontWeight: '400',
-              color: '#000000',
-              fontFamily: 'Inter',
+              backgroundColor: "#EBEFF2",
+              paddingHorizontal: 23,
+              paddingTop: 16,
+              paddingBottom: 0,
             }}
           >
-            Booking Details
-          </Text>
-          <View style={{ flex: 1 }} />
-        </View>
-        <Text 
-          style={{
-            fontSize: 16,
-            fontWeight: '600',
-            color: '#000000',
-            textTransform: 'uppercase',
-            fontFamily: 'Inter',
-            marginBottom: 12,
-          }}
-        >
-          {facility.facilityName}
-        </Text>
-        <View style={{ height: 1, backgroundColor: '#969696', marginBottom: 16 }} />
-      </View>
-
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
-        <View style={{ paddingHorizontal: 46, paddingTop: 16, paddingBottom: 20 }}>
-          {/* Field Type Section */}
-          {facilityFeatures.length > 0 && (
-            <View 
+            {/* Back + Close row */}
+            <View
               style={{
-                backgroundColor: '#FFFFFF',
-                borderRadius: 10,
-                paddingHorizontal: 18,
-                paddingVertical: 8,
-                marginBottom: 24,
-                height: 34,
-                justifyContent: 'center',
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 8,
               }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Text 
+              <TouchableOpacity
+                onPress={() => router.back()}
+                style={{ padding: 4 }}
+              >
+                <Ionicons name="arrow-back" size={22} color="#000000" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() =>
+                  router.replace("/(app)/(tabs)/(create)")
+                }
+                style={{ padding: 4 }}
+              >
+                <Ionicons name="close" size={22} color="#000000" />
+              </TouchableOpacity>
+            </View>
+
+            {/* "Create" title */}
+            <Text
+              style={{
+                fontSize: 24,
+                fontWeight: "700",
+                color: "#000000",
+                fontFamily: "Inter",
+                marginBottom: 10,
+              }}
+            >
+              Create
+            </Text>
+
+            {/* Facility name + Booking Details row */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                marginBottom: 12,
+                gap: 8,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 16,
+                  fontWeight: "600",
+                  color: "#000000",
+                  textTransform: "capitalize",
+                  fontFamily: "Inter",
+                  flexShrink: 1,
+                }}
+                numberOfLines={1}
+              >
+                {facility.facilityName}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 10,
+                  fontWeight: "400",
+                  color: "#000000",
+                  fontFamily: "Inter",
+                }}
+              >
+                Booking Details
+              </Text>
+            </View>
+
+            {/* Divider */}
+            <View style={{ height: 1, backgroundColor: "#969696" }} />
+          </View>
+
+          {/* ── Scrollable content area ── */}
+          <View style={{ paddingHorizontal: 46, paddingTop: 16, paddingBottom: 20 }}>
+
+            {/* Field Type */}
+            {facilityFeatures.length > 0 && (
+              <View
+                style={{
+                  backgroundColor: "#FFFFFF",
+                  borderRadius: 10,
+                  paddingHorizontal: 18,
+                  height: 34,
+                  justifyContent: "center",
+                  marginBottom: 16,
+                }}
+              >
+                <View
                   style={{
-                    fontSize: 14,
-                    fontWeight: '400',
-                    color: '#969696',
-                    fontFamily: 'Inter',
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
                   }}
                 >
-                  Field Type
-                </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, justifyContent: 'flex-end' }}>
-                  <Text 
+                  <Text
                     style={{
                       fontSize: 14,
-                      fontWeight: '400',
-                      color: '#000000',
-                      fontFamily: 'Inter',
-                      marginRight: 8,
+                      fontWeight: "400",
+                      color: "#969696",
+                      fontFamily: "Inter",
                     }}
                   >
-                    {options.selectedFieldType || facilityFeatures[0]?.name || "Select field type"}
+                    Field Type
                   </Text>
-                  <Ionicons name="chevron-down" size={16} color="#626670" />
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 14,
+                        fontWeight: "400",
+                        color: "#000000",
+                        fontFamily: "Inter",
+                        marginRight: 6,
+                      }}
+                    >
+                      {options.selectedFieldType ||
+                        facilityFeatures[0]?.name ||
+                        "Select field type"}
+                    </Text>
+                    <Ionicons name="chevron-down" size={14} color="#626670" />
+                  </View>
                 </View>
               </View>
-            </View>
-          )}
+            )}
 
-          {/* Amenities Section */}
-          {amenities.length > 0 && (
-            <View 
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderRadius: 10,
-                paddingHorizontal: 19,
-                paddingTop: 19,
-                paddingBottom: 19,
-                marginBottom: 24,
-              }}
-            >
-              <Text 
-                style={{
-                  fontSize: 10,
-                  fontWeight: '700',
-                  color: '#626670',
-                  textTransform: 'uppercase',
-                  letterSpacing: 0.8,
-                  fontFamily: 'Inter',
-                  marginBottom: 16,
-                }}
-              >
-                AMENITIES
-              </Text>
-              
-              {amenities.map((amenity, index) => {
-                const isSelected = options.selectedAmenities.has(amenity.name);
-                // Check both isAvailable and added for "Included" status
-                const isIncluded = amenity.isAvailable === true || amenity.added === true;
-                
-                return (
-                  <View key={index}>
-                    <View 
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        paddingVertical: 12,
-                      }}
-                    >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                        <TouchableOpacity
-                          onPress={() => handleAmenityToggle(amenity.name)}
-                          style={{
-                            width: 10,
-                            height: 10,
-                            borderRadius: 5,
-                            borderWidth: isSelected ? 0 : 1,
-                            borderColor: isSelected ? "#00B0FF" : "#EBEFF2",
-                            backgroundColor: isSelected ? "#00B0FF" : "transparent",
-                            marginRight: 12,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          {isSelected && (
-                            <View 
-                              style={{
-                                width: 10,
-                                height: 10,
-                                borderRadius: 5,
-                                backgroundColor: '#00B0FF',
-                              }} 
-                            />
-                          )}
-                        </TouchableOpacity>
-                        <Text 
-                          style={{
-                            fontSize: 14,
-                            fontWeight: '400',
-                            color: '#969696',
-                            fontFamily: 'Inter',
-                            flex: 1,
-                          }}
-                        >
-                          {amenity.name}
-                        </Text>
-                      </View>
-                      {isIncluded && (
-                        <Text 
-                          style={{
-                            fontSize: 10,
-                            fontWeight: '400',
-                            color: '#00B0FF',
-                            fontFamily: 'Inter',
-                            textAlign: 'right',
-                          }}
-                        >
-                          Included
-                        </Text>
-                      )}
-                    </View>
-                    {index < amenities.length - 1 && (
-                      <View style={{ height: 1, backgroundColor: '#EBEFF2' }} />
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          )}
+            {/* ── Amenities ── */}
+            {amenities.length > 0 && (
+              <>
+                {/* Label outside card */}
+                <Text
+                  style={{
+                    fontSize: 10,
+                    fontWeight: "700",
+                    color: "#626670",
+                    textTransform: "uppercase",
+                    letterSpacing: 0.8,
+                    fontFamily: "Inter",
+                    marginBottom: 8,
+                  }}
+                >
+                  Amenities
+                </Text>
 
-          {/* Equipment Section */}
-          {equipment.length > 0 && (
-            <View 
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderRadius: 10,
-                paddingHorizontal: 19,
-                paddingTop: 14,
-                paddingBottom: 14,
-                marginBottom: 24,
-              }}
-            >
-              <Text 
-                style={{
-                  fontSize: 10,
-                  fontWeight: '700',
-                  color: '#626670',
-                  textTransform: 'uppercase',
-                  letterSpacing: 0.8,
-                  fontFamily: 'Inter',
-                  marginBottom: 16,
-                }}
-              >
-                EQUIPMENT
-              </Text>
-              
-              {equipment.map((item, index) => {
-                const quantity = options.equipmentQuantities[item.name] || 0;
-                
-                return (
-                  <View key={index}>
-                    <View 
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        paddingVertical: 12,
-                      }}
-                    >
-                      <Text 
-                        style={{
-                          fontSize: 14,
-                          fontWeight: '400',
-                          color: '#969696',
-                          fontFamily: 'Inter',
-                          flex: 1,
-                        }}
-                      >
-                        {item.name}
-                      </Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text 
+                <View
+                  style={{
+                    backgroundColor: "#FFFFFF",
+                    borderRadius: 10,
+                    paddingHorizontal: 19,
+                    paddingVertical: 4,
+                    marginBottom: 16,
+                  }}
+                >
+                  {amenities.map((amenity, index) => {
+                    const isSelected = options.selectedAmenities.has(
+                      amenity.name
+                    );
+                    const isIncluded =
+                      amenity.isAvailable === true || amenity.added === true;
+
+                    return (
+                      <View key={index}>
+                        <View
                           style={{
-                            fontSize: 14,
-                            fontWeight: '400',
-                            color: '#000000',
-                            fontFamily: 'Inter',
-                            textAlign: 'right',
-                            marginRight: 21,
-                            minWidth: 52,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            paddingVertical: 12,
                           }}
                         >
-                          {item.quantity}
-                        </Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                          <TouchableOpacity
-                            onPress={() => handleEquipmentQuantityChange(item.name, -1)}
-                            disabled={quantity === 0}
-                            style={{
-                              width: 20,
-                              height: 20,
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              marginRight: 12,
-                            }}
-                          >
-                            <Text
+                          {isIncluded ? (
+                            /* Included amenities: no circle, just name + "Included" badge */
+                            <>
+                              <Text
+                                style={{
+                                  fontSize: 14,
+                                  fontWeight: "400",
+                                  color: "#969696",
+                                  fontFamily: "Inter",
+                                  flex: 1,
+                                }}
+                              >
+                                {amenity.name}
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: 10,
+                                  fontStyle: "italic",
+                                  color: "#00B0FF",
+                                  fontFamily: "Inter",
+                                }}
+                              >
+                                Included
+                              </Text>
+                            </>
+                          ) : (
+                            /* Toggleable amenities: circle indicator + name */
+                            <TouchableOpacity
+                              onPress={() =>
+                                handleAmenityToggle(amenity.name)
+                              }
                               style={{
-                                fontSize: 11,
-                                fontWeight: '400',
-                                color: '#626670',
-                                fontFamily: 'Inter',
+                                flexDirection: "row",
+                                alignItems: "center",
+                                flex: 1,
                               }}
                             >
-                              -
-                            </Text>
-                          </TouchableOpacity>
-                          <Text 
-                            style={{
-                              fontSize: 14,
-                              fontWeight: '400',
-                              color: '#000000',
-                              fontFamily: 'Inter',
-                              textAlign: 'right',
-                              width: 32,
-                              marginRight: 12,
-                            }}
-                          >
-                            {quantity}
-                          </Text>
-                          <TouchableOpacity
-                            onPress={() => handleEquipmentQuantityChange(item.name, 1)}
-                            disabled={quantity >= item.quantity}
-                            style={{
-                              width: 20,
-                              height: 20,
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            <View
-                              style={{
-                                width: 5,
-                                height: 5,
-                                borderRadius: 2.5,
-                                backgroundColor: '#626670',
-                              }}
-                            />
-                          </TouchableOpacity>
+                              <Ionicons
+                                name={
+                                  isSelected
+                                    ? "checkmark-circle"
+                                    : "ellipse-outline"
+                                }
+                                size={18}
+                                color="#00B0FF"
+                                style={{ marginRight: 12 }}
+                              />
+                              <Text
+                                style={{
+                                  fontSize: 14,
+                                  fontWeight: "400",
+                                  color: "#969696",
+                                  fontFamily: "Inter",
+                                  flex: 1,
+                                }}
+                              >
+                                {amenity.name}
+                              </Text>
+                            </TouchableOpacity>
+                          )}
                         </View>
+                        {index < amenities.length - 1 && (
+                          <View
+                            style={{
+                              height: 1,
+                              backgroundColor: "#EBEFF2",
+                            }}
+                          />
+                        )}
                       </View>
-                    </View>
-                    {index < equipment.length - 1 && (
-                      <View style={{ height: 1, backgroundColor: '#EBEFF2' }} />
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          )}
+                    );
+                  })}
+                </View>
+              </>
+            )}
 
-          {/* Other Section */}
-          <View 
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: 10,
-              paddingHorizontal: 20,
-              paddingVertical: 9,
-              marginBottom: 24,
-              height: 64,
-              justifyContent: 'center',
-            }}
-          >
-            <TextInput
-              placeholder="Other"
-              placeholderTextColor="#969696"
-              value={options.otherNotes}
-              onChangeText={(text) =>
-                setOptions((prev) => ({ ...prev, otherNotes: text }))
-              }
+            {/* ── Equipment ── */}
+            {equipment.length > 0 && (
+              <>
+                {/* Label outside card */}
+                <Text
+                  style={{
+                    fontSize: 10,
+                    fontWeight: "700",
+                    color: "#626670",
+                    textTransform: "uppercase",
+                    letterSpacing: 0.8,
+                    fontFamily: "Inter",
+                    marginBottom: 8,
+                  }}
+                >
+                  Equipment
+                </Text>
+
+                <View
+                  style={{
+                    backgroundColor: "#FFFFFF",
+                    borderRadius: 10,
+                    paddingHorizontal: 19,
+                    paddingVertical: 4,
+                    marginBottom: 16,
+                  }}
+                >
+                  {equipment.map((item, index) => {
+                    const quantity =
+                      options.equipmentQuantities[item.name] || 0;
+
+                    return (
+                      <View key={index}>
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            paddingVertical: 12,
+                          }}
+                        >
+                          {/* Left: indicator + name */}
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              flex: 1,
+                            }}
+                          >
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={18}
+                              color="#00B0FF"
+                              style={{ marginRight: 12 }}
+                            />
+                            <Text
+                              style={{
+                                fontSize: 14,
+                                fontWeight: "400",
+                                color: "#969696",
+                                fontFamily: "Inter",
+                              }}
+                            >
+                              {item.name}
+                            </Text>
+                          </View>
+
+                          {/* Right: stepper */}
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                            }}
+                          >
+                            {/* Stepper: - qty + */}
+                            <TouchableOpacity
+                              onPress={() =>
+                                handleEquipmentQuantityChange(item.name, -1)
+                              }
+                              disabled={quantity === 0}
+                              style={{
+                                paddingHorizontal: 6,
+                                paddingVertical: 2,
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 16,
+                                  fontWeight: "400",
+                                  color:
+                                    quantity === 0 ? "#C0C0C0" : "#626670",
+                                  fontFamily: "Inter",
+                                }}
+                              >
+                                -
+                              </Text>
+                            </TouchableOpacity>
+
+                            <Text
+                              style={{
+                                fontSize: 14,
+                                fontWeight: "400",
+                                color: "#000000",
+                                fontFamily: "Inter",
+                                minWidth: 24,
+                                textAlign: "center",
+                              }}
+                            >
+                              {quantity}
+                            </Text>
+
+                            <TouchableOpacity
+                              onPress={() =>
+                                handleEquipmentQuantityChange(item.name, 1)
+                              }
+                              disabled={quantity >= item.quantity}
+                              style={{
+                                paddingHorizontal: 6,
+                                paddingVertical: 2,
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 16,
+                                  fontWeight: "400",
+                                  color:
+                                    quantity >= item.quantity
+                                      ? "#C0C0C0"
+                                      : "#626670",
+                                  fontFamily: "Inter",
+                                }}
+                              >
+                                +
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                        {index < equipment.length - 1 && (
+                          <View
+                            style={{
+                              height: 1,
+                              backgroundColor: "#EBEFF2",
+                            }}
+                          />
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+
+            {/* ── Other notes ── */}
+            <View
               style={{
-                fontSize: 14,
-                fontWeight: '400',
-                color: '#969696',
-                fontFamily: 'Inter',
-                flex: 1,
-                textAlignVertical: 'top',
+                backgroundColor: "#FFFFFF",
+                borderRadius: 10,
+                paddingHorizontal: 20,
+                paddingVertical: 9,
+                height: 64,
+                justifyContent: "center",
+                marginBottom: 24,
               }}
-              multiline
-            />
-          </View>
-        </View>
-      </ScrollView>
+            >
+              <TextInput
+                placeholder="Other"
+                placeholderTextColor="#969696"
+                value={options.otherNotes}
+                onChangeText={(text) =>
+                  setOptions((prev) => ({ ...prev, otherNotes: text }))
+                }
+                style={{
+                  fontSize: 14,
+                  fontWeight: "400",
+                  color: "#969696",
+                  fontFamily: "Inter",
+                  flex: 1,
+                  textAlignVertical: "top",
+                }}
+                multiline
+              />
+            </View>
 
-      {/* Add Event Button */}
-      <View 
-        style={{
-          backgroundColor: '#FFFFFF',
-          paddingHorizontal: 46,
-          paddingTop: 0,
-          paddingBottom: 0,
-        }}
-      >
-        <TouchableOpacity
-          onPress={handleAddEvent}
-          style={{
-            backgroundColor: '#000000',
-            borderRadius: 10,
-            height: 41,
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginBottom: 16,
-          }}
-        >
-          <Text 
-            style={{
-              fontSize: 18,
-              fontWeight: '700',
-              color: '#FFFFFF',
-              fontFamily: 'Inter',
-            }}
-          >
-            Add Event
-          </Text>
-        </TouchableOpacity>
-      </View>
+            {/* ── Add Event button ── */}
+            <TouchableOpacity
+              onPress={handleAddEvent}
+              style={{
+                backgroundColor: "#000000",
+                borderRadius: 10,
+                height: 41,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 18,
+                  fontWeight: "700",
+                  color: "#FFFFFF",
+                  fontFamily: "Inter",
+                }}
+              >
+                Add Event
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };

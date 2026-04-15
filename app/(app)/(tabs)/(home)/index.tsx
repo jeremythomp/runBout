@@ -1,22 +1,17 @@
 import AdBanner from "@/components/AdBanner";
+import AnimatedTabBar from "@/components/AnimatedTabBar";
 import EventCardMain from "@/components/EventCardMain";
 import EventCardUpcoming from "@/components/EventCardUpcoming";
 import EventDetailsModal from "@/components/EventDetailsModal";
 import Header from "@/components/Header";
 import { useUserWelcome } from "@/hooks/useUserWelcome";
-import { Event, getEventsToJoin } from "@/services/EventService";
+import { Ad, getActiveAds } from "@/services/AdminService";
+import { Event, getEventById, getEventsToJoin } from "@/services/EventService";
 import { useCommunityEvents, useLoadAllEvents, useUserCreatedEvents, useUserJoinedEvents } from "@/stores/eventStore";
 import { useCurrentUser, useIsFacility } from "@/stores/userStore";
-import { Ionicons } from "@expo/vector-icons";
 import { getAuth } from "@react-native-firebase/auth";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Image, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import FacilityHomeScreen from "./facility";
 
@@ -48,43 +43,54 @@ const IndividualHomeScreen = () => {
   const [selectedMonth, setSelectedMonth] = useState<string | "ALL">("ALL");
   const [isMonthDropdownOpen, setIsMonthDropdownOpen] = useState(false);
   const [currentEventPage, setCurrentEventPage] = useState(0);
+  const [activeAds, setActiveAds] = useState<Ad[]>([]);
 
-  // Tab configuration for animations
-  const TAB_CONFIG = useMemo(
-    () => ({
-      upcoming: { left: 0, width: 140, label: "Upcoming Events" },
-      past: { left: 160, width: 120, label: "Past Events" },
-    }),
+  const [joinDetailEvent, setJoinDetailEvent] = useState<Event | null>(null);
+  const [joinDetailVisible, setJoinDetailVisible] = useState(false);
+  const joinDetailEventRef = useRef<Event | null>(null);
+  joinDetailEventRef.current = joinDetailEvent;
+
+  const openJoinableEventDetail = useCallback((event: Event) => {
+    setJoinDetailEvent(event);
+    setJoinDetailVisible(true);
+  }, []);
+
+  const closeJoinDetailModal = useCallback(() => {
+    setJoinDetailVisible(false);
+    setJoinDetailEvent(null);
+  }, []);
+
+  const handleJoinedOrLeftHome = useCallback(async () => {
+    const id = joinDetailEventRef.current?.id;
+    if (id) {
+      try {
+        const fresh = await getEventById(id);
+        if (fresh) setJoinDetailEvent(fresh);
+      } catch (e) {
+        console.error("Error refreshing event detail:", e);
+      }
+    }
+    const auth = getAuth();
+    const u = auth.currentUser;
+    const sports = currentUser?.selectedSports || [];
+    if (u && sports.length > 0) {
+      try {
+        const events = await getEventsToJoin(sports, u.uid);
+        setEventsToJoin(events);
+      } catch (e) {
+        console.error("Error refreshing events to join:", e);
+      }
+    }
+    await loadAllEvents(true);
+  }, [currentUser?.selectedSports, loadAllEvents]);
+
+  const HOME_TABS = useMemo(
+    () => [
+      { key: "upcoming", label: "Upcoming Events" },
+      { key: "past", label: "Past Events" },
+    ],
     []
   );
-
-  type TabType = keyof typeof TAB_CONFIG;
-
-  // Animated values for position and width
-  const indicatorLeft = useSharedValue(0);
-  const indicatorWidth = useSharedValue<number>(TAB_CONFIG["upcoming"].width);
-
-  const updateActiveTab = useCallback(
-    (tab: TabType) => {
-      setActiveTab(tab);
-
-      const config = TAB_CONFIG[tab];
-      indicatorLeft.value = withTiming(config.left, {
-        duration: 300,
-        easing: Easing.out(Easing.cubic),
-      });
-      indicatorWidth.value = withTiming(config.width, {
-        duration: 300,
-        easing: Easing.out(Easing.cubic),
-      });
-    },
-    [indicatorLeft, indicatorWidth, TAB_CONFIG]
-  );
-
-  const animatedIndicatorStyle = useAnimatedStyle(() => ({
-    left: indicatorLeft.value,
-    width: indicatorWidth.value,
-  }));
 
   // Load events on mount
   useEffect(() => {
@@ -131,6 +137,20 @@ const IndividualHomeScreen = () => {
     loadEventsToJoin();
   }, [currentUser]);
 
+  // Load active ads when user is authenticated
+  useEffect(() => {
+    if (!currentUser) {
+      setActiveAds([]);
+      return;
+    }
+    getActiveAds()
+      .then(setActiveAds)
+      .catch((err) => {
+        console.error("Error loading active ads:", err);
+        setActiveAds([]);
+      });
+  }, [currentUser?.id]);
+
   // Filter events to join by selected month
   const filteredEventsToJoin = useMemo(() => {
     if (selectedMonth === "ALL") return eventsToJoin;
@@ -164,31 +184,6 @@ const IndividualHomeScreen = () => {
   // Get the next two upcoming events for the small cards (after the first one)
   const nextTwoEvents = upcomingEvents.slice(1, 3);
 
-  // Tab Button Component
-  const TabButton = React.memo(
-    ({
-      tab,
-      isActive,
-      onPress,
-    }: {
-      tab: TabType;
-      isActive: boolean;
-      onPress: (tab: TabType) => void;
-    }) => (
-      <TouchableOpacity onPress={() => onPress(tab)}>
-        <Text 
-          className={`text-base font-semibold ${
-            isActive ? "text-black" : "text-[#969696]"
-          }`}
-        >
-          {TAB_CONFIG[tab].label}
-        </Text>
-      </TouchableOpacity>
-    )
-  );
-
-  TabButton.displayName = "TabButton";
-
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]" edges={['top']}>
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
@@ -208,27 +203,17 @@ const IndividualHomeScreen = () => {
         </View>
 
         {/* Tabs Section */}
-        <View className="mt-6 px-6">
-          <View className="relative">
-            <View className="flex-row items-center gap-8 pb-3">
-              {Object.keys(TAB_CONFIG).map((tab) => (
-                <TabButton
-                  key={tab}
-                  tab={tab as TabType}
-                  isActive={activeTab === tab}
-                  onPress={updateActiveTab}
-                />
-              ))}
-            </View>
-            {/* Gray separator line */}
-            <View className="h-px bg-[#969696]" />
-            {/* Green indicator - positioned on top of gray line */}
-            <Animated.View 
-              className="absolute bottom-0 h-1 rounded-full bg-[#3ADE53]"
-              style={[animatedIndicatorStyle, { transform: [{ translateY: 2 }] }]}
-            />
-          </View>
-        </View>
+        <AnimatedTabBar
+          tabs={HOME_TABS}
+          activeTab={activeTab}
+          onTabChange={(key) => setActiveTab(key as "upcoming" | "past")}
+          containerClassName="mt-6 px-6"
+          tabRowClassName="flex-row items-center gap-8 pb-3"
+          tabClassName=""
+          activeTextClassName="text-base font-semibold text-black"
+          inactiveTextClassName="text-base font-semibold text-[#969696]"
+          separatorClassName="h-px bg-[#969696]"
+        />
 
         {/* Upcoming Events Content */}
         {activeTab === "upcoming" && (
@@ -242,9 +227,7 @@ const IndividualHomeScreen = () => {
               ) : upcomingEvents.length > 0 ? (
                 <EventCardUpcoming
                   event={upcomingEvents[0]}
-                  onPress={() => {
-                    // TODO: Navigate to event details
-                  }}
+                  onPress={() => openJoinableEventDetail(upcomingEvents[0])}
                 />
               ) : (
                 <View className="h-[180px] items-center justify-center rounded-[10px] border-2 border-dashed border-gray-300 bg-white">
@@ -272,9 +255,7 @@ const IndividualHomeScreen = () => {
                         event={event}
                         size="small"
                         index={index}
-                        onPress={() => {
-                          // TODO: Navigate to event details
-                        }}
+                        onPress={() => openJoinableEventDetail(event)}
                       />
                     </View>
                   ))
@@ -285,9 +266,7 @@ const IndividualHomeScreen = () => {
                         event={nextTwoEvents[0]}
                         size="small"
                         index={0}
-                        onPress={() => {
-                          // TODO: Navigate to event details
-                        }}
+                        onPress={() => openJoinableEventDetail(nextTwoEvents[0])}
                       />
                     </View>
                     <View className="flex-1 items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white py-8">
@@ -309,16 +288,16 @@ const IndividualHomeScreen = () => {
 
             {/* Advertisement Banner */}
             <View className="mt-8 px-5">
-              <AdBanner ads={[]} />
+              <AdBanner ads={activeAds} />
             </View>
 
             {/* Events to Join Section */}
             <View className="mt-8 px-6">
               <View className="flex-row items-baseline gap-x-2">
-                <Text className="text-base font-semibold uppercase text-black">
+                <Text className="text-lg font-bold uppercase text-black">
                   Events to Join
                 </Text>
-                <Text className="text-[10px] text-black">Based on your interests</Text>
+                <Text className="text-[11px] text-black">Based on your interests</Text>
               </View>
               
               {/* Filter Row - Month Dropdown and All Toggle */}
@@ -326,10 +305,10 @@ const IndividualHomeScreen = () => {
                 {/* Month Dropdown */}
                 <TouchableOpacity
                   onPress={() => setIsMonthDropdownOpen(!isMonthDropdownOpen)}
-                  className="flex-row items-center"
+                  className="flex-row items-center gap-x-1"
                 >
                   <Text 
-                    className="mr-1.5 text-[10px] font-bold"
+                    className="text-[10px] font-bold"
                     style={{ 
                       color: '#626670',
                       letterSpacing: 0.8
@@ -337,11 +316,7 @@ const IndividualHomeScreen = () => {
                   >
                     {selectedMonth === "ALL" ? "ALL" : selectedMonth}
                   </Text>
-                  <Ionicons 
-                    name="chevron-down" 
-                    size={9} 
-                    color="#626670"
-                  />
+                  <Text style={{ color: '#626670', fontSize: 8 }}>▼</Text>
                 </TouchableOpacity>
                 
                 {/* All Toggle */}
@@ -353,7 +328,7 @@ const IndividualHomeScreen = () => {
                       setSelectedMonth("ALL");
                     }
                   }}
-                  className="flex-row items-center gap-x-2"
+                  className="flex-row items-center gap-x-1.5"
                 >
                   <Text 
                     className={`text-[10px] font-bold ${
@@ -363,10 +338,14 @@ const IndividualHomeScreen = () => {
                   >
                     ALL
                   </Text>
-                  <Ionicons 
-                    name="filter" 
-                    size={12} 
-                    color={selectedMonth === "ALL" ? "#626670" : "#969696"}
+                  <Image
+                    source={require("@/assets/images/icons/sports/Runbout_Icons__filters.png")}
+                    style={{
+                      width: 14,
+                      height: 14,
+                      tintColor: selectedMonth === "ALL" ? "#626670" : "#969696",
+                    }}
+                    resizeMode="contain"
                   />
                 </TouchableOpacity>
               </View>
@@ -434,37 +413,54 @@ const IndividualHomeScreen = () => {
                 </View>
               ) : filteredEventsToJoin.length > 0 ? (
                 <View className="mt-4">
-                  {filteredEventsToJoin.map((event, index) => (
-                    <View key={event.id} className="flex-row">
-                      {/* List Indicator - Line with Dot */}
-                      <View className="mr-3 items-center" style={{ width: 20 }}>
-                        <View 
-                          className="rounded-full bg-[#626670]"
-                          style={{ width: 8, height: 8 }}
-                        />
-                        {index < filteredEventsToJoin.length - 1 && (
-                          <View 
-                            className="bg-[#969696]"
-                            style={{ width: 1, flex: 1, marginTop: 4, marginBottom: 16 }}
+                  {filteredEventsToJoin.map((event, index) => {
+                    const accentColor = index % 2 === 0 ? "#00B0FF" : "#3ADE53";
+                    const isLast = index === filteredEventsToJoin.length - 1;
+                    // Card height is fixed at 108; gap between cards is 12
+                    const barHeight = 108;
+                    const connectorHeight = isLast ? 0 : 12;
+                    return (
+                      <View
+                        key={event.id}
+                        style={{ flexDirection: "row", marginBottom: isLast ? 0 : connectorHeight }}
+                      >
+                        {/* Timeline Bar Column */}
+                        <View style={{ width: 14, marginRight: 8, alignItems: "center" }}>
+                          {/* Solid bar spans card height */}
+                          <View
+                            style={{
+                              width: 4,
+                              height: barHeight,
+                              backgroundColor: accentColor,
+                              borderRadius: 2,
+                            }}
                           />
-                        )}
+                          {/* Thin connector to next card */}
+                          {!isLast && (
+                            <View
+                              style={{
+                                width: 2,
+                                height: connectorHeight,
+                                backgroundColor: "#D0D0D0",
+                              }}
+                            />
+                          )}
+                        </View>
+
+                        {/* Event Card */}
+                        <View style={{ flex: 1 }}>
+                          <EventCardMain
+                            event={event}
+                            size="long"
+                            borderColor={accentColor}
+                            iconColor={accentColor}
+                            showSpacesLeft={true}
+                            onPress={() => openJoinableEventDetail(event)}
+                          />
+                        </View>
                       </View>
-                      
-                      {/* Event Card */}
-                      <View className="flex-1">
-                        <EventCardMain
-                          event={event}
-                          size="long"
-                          borderColor="#626670"
-                          iconColor="#626670"
-                          showSpacesLeft={true}
-                          onPress={() => {
-                            // TODO: Navigate to event details
-                          }}
-                        />
-                      </View>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
               ) : (
                 <View className="mt-4 py-8">
@@ -524,6 +520,17 @@ const IndividualHomeScreen = () => {
           setSelectedPastEvent(null);
         }}
         isPastEvent={true}
+        showJoinLeaveActions={false}
+      />
+
+      {/* Upcoming / joinable event detail (join & leave) */}
+      <EventDetailsModal
+        visible={joinDetailVisible}
+        event={joinDetailEvent}
+        onClose={closeJoinDetailModal}
+        isPastEvent={false}
+        showJoinLeaveActions
+        onJoinedOrLeft={handleJoinedOrLeftHome}
       />
     </SafeAreaView>
   );

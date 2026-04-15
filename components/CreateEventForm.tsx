@@ -72,16 +72,18 @@ const CreateEventForm: React.FC<CreateEventFormProps> = ({ onSubmit }) => {
 
   // Load friends when component mounts
   useEffect(() => {
+    let cancelled = false;
     const loadFriends = async () => {
       try {
         const friendsService = new FriendsService();
         const friendsList = await friendsService.getFriends();
-        setFriends(friendsList);
+        if (!cancelled) setFriends(friendsList);
       } catch (error) {
         console.error("Error loading friends:", error);
       }
     };
     loadFriends();
+    return () => { cancelled = true; };
   }, []);
 
   // Update form value when selectedParticipants changes
@@ -480,6 +482,7 @@ const CreateEventForm: React.FC<CreateEventFormProps> = ({ onSubmit }) => {
                 renderItem={renderFriendItem}
                 keyExtractor={(item) => item.id}
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
               />
             ) : (
               <View className="px-4 py-8">
@@ -514,6 +517,7 @@ const CreateEventForm: React.FC<CreateEventFormProps> = ({ onSubmit }) => {
               renderItem={renderSportItem}
               keyExtractor={(item) => item.id}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             />
           </View>
         </TouchableOpacity>

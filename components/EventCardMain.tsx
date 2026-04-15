@@ -65,6 +65,8 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
 
   // Fetch participant user data - only for large size cards that show avatars
   useEffect(() => {
+    let cancelled = false;
+
     // Only fetch participants for large size cards
     if (size !== "large") {
       setLoading(false);
@@ -73,7 +75,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
 
     const fetchParticipants = async () => {
       if (!event.participants || event.participants.length === 0) {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
         return;
       }
 
@@ -100,15 +102,16 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
           });
 
         const participantUsers = await Promise.all(participantPromises);
-        setParticipants(participantUsers);
+        if (!cancelled) setParticipants(participantUsers);
       } catch (error) {
         console.error("Error fetching participants:", error);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchParticipants();
+    return () => { cancelled = true; };
   }, [event.participants, size]);
 
   // Get user initials for avatar
@@ -170,6 +173,29 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
     return SPORTS_ICONS[sportId] || SPORTS_ICONS.basketball;
   }, [event.type]);
 
+  // Check if event is past (used by "long" size)
+  const isPastEvent = useMemo(() => {
+    const now = new Date();
+    const eventDate = new Date(event.startsAt);
+    return eventDate < now;
+  }, [event.startsAt]);
+
+  const handleLikePress = useCallback(async () => {
+    if (isTogglingLike) return;
+    setIsTogglingLike(true);
+    try {
+      await toggleEventLike(event.id);
+    } catch (error) {
+      console.error("Error toggling like:", error);
+    } finally {
+      setIsTogglingLike(false);
+    }
+  }, [event.id, isTogglingLike, toggleEventLike]);
+
+  const handlePollPress = useCallback(() => {
+    // Poll interaction handler - functionality to be implemented
+  }, [event.id]);
+
   if (size === "small") {
     const backgroundColor = index % 2 === 0 ? "#51F582" : "#53E8F9";
     return (
@@ -228,34 +254,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
   if (size === "long") {
     const defaultBorderColor = "#00B0FF";
     const defaultIconColor = "#00B0FF";
-    
-    // Check if event is past
-    const isPastEvent = useMemo(() => {
-      const now = new Date();
-      const eventDate = new Date(event.startsAt);
-      return eventDate < now;
-    }, [event.startsAt]);
-    
-    const handleLikePress = useCallback(async () => {
-      if (isTogglingLike) return; // Prevent double taps
-      
-      setIsTogglingLike(true);
-      try {
-        // Use global store's toggle function which handles state updates
-        await toggleEventLike(event.id);
-      } catch (error) {
-        console.error("Error toggling like:", error);
-        // Error is already handled in the store (reverts optimistic update)
-      } finally {
-        setIsTogglingLike(false);
-      }
-    }, [event.id, isTogglingLike, toggleEventLike]);
 
-    const handlePollPress = useCallback(() => {
-      // TODO: Implement poll functionality
-      console.log("Poll pressed for event:", event.id);
-    }, [event.id]);
-    
     return (
       <View className="mr-4 flex-row">
         <TouchableOpacity onPress={() => onPress?.(event)} activeOpacity={0.8} className="flex-1">
@@ -319,10 +318,16 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
               <View className="mt-2">
                 {showSpacesLeft && event.maxParticipants !== undefined && event.maxParticipants !== null ? (
                   // Show Spaces Left when showSpacesLeft is true
-                  <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
-                    <Text className="text-sm font-bold text-black">
-                      {Math.max(0, event.maxParticipants - (event.participants?.length || 0))}
-                    </Text>
+                  <View className="flex-row items-center gap-x-1">
+                    <View>
+                      <Text className="text-[9px] font-semibold leading-tight text-black">Spaces</Text>
+                      <Text className="text-[9px] font-semibold leading-tight text-black">Left</Text>
+                    </View>
+                    <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
+                      <Text className="text-sm font-bold text-black">
+                        {Math.max(0, event.maxParticipants - (event.participants?.length || 0))}
+                      </Text>
+                    </View>
                   </View>
                 ) : (
                   // Show Participants when showSpacesLeft is false or not applicable

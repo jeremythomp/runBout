@@ -32,6 +32,9 @@ interface AmenitiesEditModalProps {
   initialData?: string[];
 }
 
+const normalizeAmenity = (a: any): string =>
+  typeof a === 'string' ? a : a?.name ?? '';
+
 export default function AmenitiesEditModal({
   visible,
   onClose,
@@ -39,7 +42,7 @@ export default function AmenitiesEditModal({
 }: AmenitiesEditModalProps) {
   const [loading, setLoading] = useState(false);
   const [internalVisible, setInternalVisible] = useState(false);
-  const [amenities, setAmenities] = useState<string[]>(initialData);
+  const [amenities, setAmenities] = useState<string[]>(initialData.map(normalizeAmenity));
   const [newAmenity, setNewAmenity] = useState("");
   
   const loadCurrentUser = useUserStore(state => state.loadCurrentUser);
@@ -67,7 +70,7 @@ export default function AmenitiesEditModal({
 
   useEffect(() => {
     if (visible) {
-      setAmenities(initialData);
+      setAmenities(initialData.map(normalizeAmenity));
       setNewAmenity("");
     }
   }, [visible, initialData]);
@@ -174,7 +177,7 @@ export default function AmenitiesEditModal({
             </View>
 
             {/* Content */}
-            <ScrollView className="px-6 py-4">
+            <ScrollView className="px-6 py-4" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
               <Text className="mb-4 text-sm text-gray-600">
                 Add amenities available at your facility
               </Text>
@@ -212,7 +215,7 @@ export default function AmenitiesEditModal({
                       className="flex-row items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-4 py-3"
                     >
                       <Text className="flex-1 text-base text-gray-800">
-                        {amenity}
+                        {normalizeAmenity(amenity)}
                       </Text>
                       <TouchableOpacity
                         onPress={() => handleRemoveAmenity(index)}

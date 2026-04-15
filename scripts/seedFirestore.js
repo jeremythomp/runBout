@@ -20,7 +20,7 @@ const projectRoot = path.resolve(path.dirname(require.main.filename), '..');
 
 // Initialize Firebase Admin SDK
 let initialized = false;
-const projectId = 'my-runbout-app';
+const projectId = 'runbout-6ebc5';
 
 // Try to initialize with service account key file first (most reliable)
 const serviceAccountPaths = [

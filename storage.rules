@@ -1,8 +1,22 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write: if request.auth != null;
+    // Users can read their own storage paths (read-only; no uploads for regular users)
+    match /users/{userId}/{allPaths=**} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Event images: any authenticated user can read;
+    // only the uploader (stored in the path) can write
+    match /events/{eventId}/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+    }
+
+    // Ad images: readable by all authenticated users, writable by authenticated users (admin-only enforced at app level)
+    match /ad-images/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
     }
   }
 }

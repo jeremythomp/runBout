@@ -184,7 +184,7 @@ export default function BasicInfoEditModal({
             </View>
 
             {/* Content */}
-            <ScrollView className="px-6 py-4">
+            <ScrollView className="px-6 py-4" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
               {/* Facility Name */}
               <View className="mb-4">
                 <Text className="mb-2 text-sm font-semibold text-gray-700">

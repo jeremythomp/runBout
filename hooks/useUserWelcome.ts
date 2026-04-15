@@ -9,8 +9,8 @@ interface UserWelcomeData {
 }
 
 /**
- * Custom hook that provides all user welcome data
- * Streamlines user data management for welcome screens
+ * Custom hook that provides all user welcome data.
+ * Subscribes to auth state changes so data stays fresh across login/logout.
  */
 export const useUserWelcome = () => {
   const [welcomeData, setWelcomeData] = useState<UserWelcomeData>({
@@ -21,9 +21,11 @@ export const useUserWelcome = () => {
 
   useEffect(() => {
     const auth = getAuth();
-    const user = auth.currentUser;
-    const data = getUserWelcomeData(user);
-    setWelcomeData(data);
+    const unsubscribe = auth.onAuthStateChanged((user) => {
+      const data = getUserWelcomeData(user);
+      setWelcomeData(data);
+    });
+    return unsubscribe;
   }, []);
 
   return welcomeData;

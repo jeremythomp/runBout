@@ -31,6 +31,7 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
 
 # Firebase service account keys (sensitive)
@@ -40,3 +41,5 @@ serviceAccountKey.json
 *.tsbuildinfo
 
 app-example
+
+.md

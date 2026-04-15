@@ -1,12 +1,16 @@
 import EventCardMain from "@/components/EventCardMain";
 import { useLastCreatedEvent } from "@/stores/eventStore";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import React from 'react';
 import { Dimensions, Image, ImageBackground, SafeAreaView, StatusBar, Text, TouchableOpacity, View } from 'react-native';
 
 const EventCreated = () => {
   const { width, height } = Dimensions.get("window");
+  const { isPendingRequest } = useLocalSearchParams<{ isPendingRequest?: string }>();
   const lastCreatedEvent = useLastCreatedEvent();
+
+  // A pending facility booking: no event exists yet, waiting for approval
+  const isFacilityRequest = isPendingRequest === "true";
   
   return (
     <ImageBackground
@@ -22,10 +26,22 @@ const EventCreated = () => {
           className="mt-8 h-32 w-32"
         />
 
-        <Text className="mt-10 text-5xl font-bold text-white">All Set!</Text>
-        <Text className="mt-6 text-xl text-white">Your event has been created</Text>
-        
-        {lastCreatedEvent ? (
+        <Text className="mt-10 text-5xl font-bold text-white">
+          {isFacilityRequest ? "Request Sent!" : "All Set!"}
+        </Text>
+        <Text className="mt-6 text-xl text-white text-center">
+          {isFacilityRequest
+            ? "Your booking request has been submitted and is pending approval from the facility. You'll be notified once a decision is made."
+            : "Your event has been created"}
+        </Text>
+
+        {isFacilityRequest ? (
+          <View className="mt-8 items-center px-6">
+            <Text className="text-base text-[#969696] text-center">
+              Once approved, the event will appear in your upcoming events.
+            </Text>
+          </View>
+        ) : lastCreatedEvent ? (
           <View className="mt-8">
             <EventCardMain event={lastCreatedEvent} />
           </View>

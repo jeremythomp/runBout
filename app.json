@@ -2,11 +2,16 @@
   "expo": {
     "name": "runBout",
     "slug": "runBout",
-    "version": "1.0.0",
+    "version": "1.0.3",
     "orientation": "portrait",
-    "icon": "./assets/images/Runbout_partial.png",
+    "icon": "./assets/images/icon.png",
     "scheme": "runbout",
-    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/images/bg.jpg",
+      "resizeMode": "cover",
+      "backgroundColor": "#ffffff"
+    },
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "fonts": [
       "./assets/fonts/Inter-Regular.ttf",
@@ -16,12 +21,12 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.runbout.firebase",
+      "bundleIdentifier": "com.runbout.runboutapp",
       "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/Runbout_partial.png",
+        "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
@@ -38,8 +43,8 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/Runbout__FC.png",
-          "resizeMode": "contain",
+          "image": "./assets/images/bg.jpg",
+          "resizeMode": "cover",
           "backgroundColor": "#ffffff"
         }
       ],

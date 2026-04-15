@@ -33,7 +33,7 @@ const Page = () => {
             Sign up to Run Bout
           </Text>
         </View>
-        <View className="w-[80%]">
+        <View className="w-[80%] flex-1">
             <SignupForm />
         </View>
       </SafeAreaView>

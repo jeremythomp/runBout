@@ -1,6 +1,15 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
-import React, { useState } from "react";
-import { Modal, Platform, Text, TouchableOpacity, View } from "react-native";
+import React, { useState, useEffect } from "react";
+import { Dimensions, Modal, Platform, Text, TouchableOpacity, View } from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  Easing,
+  runOnJS,
+} from "react-native-reanimated";
+
+const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 interface DateTimeRangePickerProps {
   startValue: Date;
@@ -28,16 +37,47 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
 }) => {
   // iOS state management
   const [showModal, setShowModal] = useState(false);
+  const [internalVisible, setInternalVisible] = useState(false);
   const [currentPickerType, setCurrentPickerType] = useState<PickerType>(null);
   const [currentStep, setCurrentStep] = useState<PickerStep>("date");
   const [tempDate, setTempDate] = useState<Date>(new Date());
   const [tempTime, setTempTime] = useState<Date>(new Date());
+
+  // Animation values for iOS modal
+  const backdropOpacity = useSharedValue(0);
+  const slideOffset = useSharedValue(SCREEN_HEIGHT);
 
   // Android state management (keep existing behavior)
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showStartTimePicker, setShowStartTimePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
   const [showEndTimePicker, setShowEndTimePicker] = useState(false);
+
+  // Handle open/close animations for iOS modal
+  useEffect(() => {
+    if (showModal) {
+      setInternalVisible(true);
+      backdropOpacity.value = withTiming(1, { duration: 250, easing: Easing.out(Easing.ease) });
+      slideOffset.value = withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) });
+    } else {
+      backdropOpacity.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.ease) });
+      slideOffset.value = withTiming(SCREEN_HEIGHT, { 
+        duration: 250, 
+        easing: Easing.in(Easing.cubic) 
+      }, () => {
+        runOnJS(setInternalVisible)(false);
+      });
+    }
+  }, [showModal, backdropOpacity, slideOffset]);
+
+  // Animated styles
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
+  }));
+
+  const contentStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: slideOffset.value }],
+  }));
 
   const formatDateTimeForDisplay = (date: Date) => {
     const dateStr = date.toLocaleDateString("en-US", {
@@ -202,15 +242,40 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
       )}
 
       {/* iOS Modal for Date/Time Selection */}
-      {Platform.OS === "ios" && showModal && (
+      {Platform.OS === "ios" && internalVisible && (
         <Modal
-          visible={showModal}
+          visible={internalVisible}
           transparent
-          animationType="slide"
+          animationType="none"
           onRequestClose={handleCancel}
         >
-          <View className="flex-1 justify-end bg-black/50">
-            <View className="rounded-t-[20px] bg-white pb-8">
+          <View className="flex-1 justify-end">
+            {/* Animated Backdrop */}
+            <Animated.View 
+              style={[
+                { 
+                  position: 'absolute', 
+                  top: 0, 
+                  left: 0, 
+                  right: 0, 
+                  bottom: 0, 
+                  backgroundColor: 'rgba(0,0,0,0.5)' 
+                },
+                backdropStyle
+              ]}
+            >
+              <TouchableOpacity 
+                style={{ flex: 1 }} 
+                activeOpacity={1} 
+                onPress={handleCancel}
+              />
+            </Animated.View>
+
+            {/* Animated Content */}
+            <Animated.View 
+              style={contentStyle}
+              className="rounded-t-[20px] bg-white pb-8"
+            >
               <View className="flex-row items-center justify-between border-b border-gray-200 px-5 py-4">
                 <TouchableOpacity onPress={handleCancel}>
                   <Text className="text-base font-semibold text-gray-700">Cancel</Text>
@@ -228,6 +293,8 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
                   mode="date"
                   display="spinner"
                   onChange={handleDateChange}
+                  style={{ backgroundColor: 'white' }}
+                  textColor="#000000"
                 />
               ) : (
                 <DateTimePicker
@@ -235,9 +302,11 @@ const DateTimeRangePicker: React.FC<DateTimeRangePickerProps> = ({
                   mode="time"
                   display="spinner"
                   onChange={handleTimeChange}
+                  style={{ backgroundColor: 'white' }}
+                  textColor="#000000"
                 />
               )}
-            </View>
+            </Animated.View>
           </View>
         </Modal>
       )}

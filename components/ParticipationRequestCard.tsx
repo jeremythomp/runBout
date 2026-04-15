@@ -18,18 +18,20 @@ const ParticipationRequestCard: React.FC<ParticipationRequestCardProps> = ({
 
   // Load event details
   useEffect(() => {
+    let cancelled = false;
     const loadEvent = async () => {
       try {
         const eventData = await getEventById(request.eventId);
-        setEvent(eventData);
+        if (!cancelled) setEvent(eventData);
       } catch (error) {
         console.error("Error loading event:", error);
       } finally {
-        setIsLoadingEvent(false);
+        if (!cancelled) setIsLoadingEvent(false);
       }
     };
 
     loadEvent();
+    return () => { cancelled = true; };
   }, [request.eventId]);
 
   const handleApprove = async () => {

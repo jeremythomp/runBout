@@ -41,7 +41,6 @@ const safeToDate = (timestamp: any): Date => {
   }
   
   // Fallback to current date
-  console.warn('Unable to parse timestamp:', timestamp);
   return new Date();
 };
 
@@ -573,6 +572,234 @@ export const toggleEventLike = async (eventId: string): Promise<boolean> => {
     console.error("Error toggling event like:", error);
     throw error;
   }
+};
+
+/**
+ * Resolve display name for notifications (join/leave).
+ */
+const getUserDisplayNameForNotification = async (userId: string): Promise<string> => {
+  try {
+    const userDoc = await getDoc(doc(db, "users", userId));
+    if (!userDoc.exists()) return "Someone";
+    const d = userDoc.data();
+    const full = `${d?.firstName || ""} ${d?.lastName || ""}`.trim();
+    return full || d?.displayName || d?.email || "Someone";
+  } catch {
+    return "Someone";
+  }
+};
+
+/**
+ * Join a public event (instant add to participants) if space remains and event is upcoming.
+ * Uses a transaction for capacity safety. Notifies the event creator.
+ */
+export const joinEvent = async (eventId: string): Promise<void> => {
+  const auth = getAuth();
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error("No authenticated user found");
+  }
+
+  const eventRef = doc(db, "events", eventId);
+
+  await runTransaction(db, async (transaction) => {
+    const eventSnap = await transaction.get(eventRef);
+    if (!eventSnap.exists()) {
+      throw new Error("Event not found");
+    }
+    const data = eventSnap.data()!;
+    if (String(data.visibility ?? "").toLowerCase() !== "public") {
+      throw new Error("Only public events can be joined this way");
+    }
+    if (data.createdByUserId === user.uid) {
+      throw new Error("You are the host of this event");
+    }
+    const startsAt = safeToDate(data.startsAt);
+    if (startsAt < new Date()) {
+      throw new Error("This event has already started or ended");
+    }
+    const participants: string[] = data.participants || [];
+    if (participants.includes(user.uid)) {
+      throw new Error("You are already in this event");
+    }
+    const max = typeof data.maxParticipants === "number" ? data.maxParticipants : 0;
+    if (max > 0 && participants.length >= max) {
+      throw new Error("This event is full");
+    }
+
+    transaction.update(eventRef, {
+      participants: arrayUnion(user.uid),
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  const joinerName = await getUserDisplayNameForNotification(user.uid);
+  try {
+    const eventSnap = await getDoc(eventRef);
+    const name = eventSnap.exists() ? eventSnap.data()?.name || "an event" : "an event";
+    const creatorId = eventSnap.exists() ? eventSnap.data()?.createdByUserId : undefined;
+    if (creatorId && creatorId !== user.uid) {
+      await createNotification(
+        creatorId,
+        "event_joined",
+        "Someone joined your event",
+        `${joinerName} joined "${name}".`,
+        eventId,
+        user.uid
+      );
+    }
+  } catch (e) {
+    console.error("joinEvent: notification error", e);
+  }
+};
+
+/**
+ * Leave an event (remove self from participants). Notifies the event creator.
+ */
+export const leaveEvent = async (eventId: string): Promise<void> => {
+  const auth = getAuth();
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error("No authenticated user found");
+  }
+
+  const eventRef = doc(db, "events", eventId);
+
+  await runTransaction(db, async (transaction) => {
+    const eventSnap = await transaction.get(eventRef);
+    if (!eventSnap.exists()) {
+      throw new Error("Event not found");
+    }
+    const data = eventSnap.data()!;
+    const startsAt = safeToDate(data.startsAt);
+    if (startsAt < new Date()) {
+      throw new Error("You cannot leave an event that has already started or ended");
+    }
+    const participants: string[] = data.participants || [];
+    if (!participants.includes(user.uid)) {
+      throw new Error("You are not in this event");
+    }
+
+    transaction.update(eventRef, {
+      participants: arrayRemove(user.uid),
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  const leaverName = await getUserDisplayNameForNotification(user.uid);
+  try {
+    const eventSnap = await getDoc(eventRef);
+    const name = eventSnap.exists() ? eventSnap.data()?.name || "an event" : "an event";
+    const creatorId = eventSnap.exists() ? eventSnap.data()?.createdByUserId : undefined;
+    if (creatorId && creatorId !== user.uid) {
+      await createNotification(
+        creatorId,
+        "event_left",
+        "Someone left your event",
+        `${leaverName} left "${name}".`,
+        eventId,
+        user.uid
+      );
+    }
+  } catch (e) {
+    console.error("leaveEvent: notification error", e);
+  }
+};
+
+/**
+ * Creates an event on behalf of a specific user (used during booking approval).
+ * Unlike EventService.createEvent, this accepts an explicit createdByUserId so
+ * the facility operator can trigger event creation without becoming the owner.
+ */
+export const createEventForUser = async (
+  eventData: {
+    name: string;
+    type: string;
+    location: EventLocation;
+    startsAt: Date;
+    endsAt: Date;
+    description?: string;
+    maxParticipants: number;
+    visibility: "Public" | "Private";
+    participants?: string[];
+    facilityId?: string | null;
+  },
+  createdByUserId: string
+): Promise<string> => {
+  const auth = getAuth();
+  if (!auth.currentUser) {
+    throw new Error("No authenticated user found");
+  }
+
+  const eventsRef = collection(db, "events");
+
+  const eventDoc = {
+    name: eventData.name,
+    type: eventData.type,
+    location: eventData.location,
+    startsAt: Timestamp.fromDate(new Date(eventData.startsAt)),
+    endsAt: Timestamp.fromDate(new Date(eventData.endsAt)),
+    description: eventData.description || "",
+    maxParticipants: eventData.maxParticipants,
+    visibility: eventData.visibility,
+    participants: eventData.participants || [],
+    likedBy: [],
+    facilityId: eventData.facilityId || null,
+    createdByUserId,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    status: "active",
+  };
+
+  const docRef = await addDoc(eventsRef, eventDoc);
+  const eventId = docRef.id;
+
+  // Fetch creator's name to use in participant invitation notifications
+  const creatorDocRef = doc(db, "users", createdByUserId);
+  const creatorDoc = await getDoc(creatorDocRef);
+  const creatorData = creatorDoc.exists() ? creatorDoc.data() : null;
+  const creatorName = creatorData
+    ? `${creatorData.firstName || ""} ${creatorData.lastName || ""}`.trim() ||
+      creatorData.email ||
+      "Someone"
+    : "Someone";
+
+  const eventDate = new Date(eventData.startsAt);
+  const dateStr = eventDate.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+  const timeStr = eventDate.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+
+  if (eventData.participants && eventData.participants.length > 0) {
+    const notificationPromises = eventData.participants.map(
+      async (participantId) => {
+        try {
+          await createNotification(
+            participantId,
+            "event_invitation",
+            "Event Invitation",
+            `${creatorName} invited you to "${eventData.name}" on ${dateStr} at ${timeStr}`,
+            eventId,
+            createdByUserId
+          );
+        } catch (notificationError) {
+          console.error(
+            `Error creating invitation notification for ${participantId}:`,
+            notificationError
+          );
+        }
+      }
+    );
+    await Promise.allSettled(notificationPromises);
+  }
+
+  return eventId;
 };
 
 /**

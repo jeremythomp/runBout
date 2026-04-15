@@ -4,8 +4,10 @@ import React, { useCallback, useState } from "react";
 import {
     Image,
     Modal,
+    ScrollView,
     TouchableOpacity,
     TouchableWithoutFeedback,
+    useWindowDimensions,
     View,
 } from "react-native";
 import Animated, {
@@ -21,6 +23,10 @@ interface EventDetailsModalProps {
   event: Event | null;
   onClose: () => void;
   isPastEvent?: boolean;
+  /** Show Join / Leave on the details card (public events, individuals). */
+  showJoinLeaveActions?: boolean;
+  /** After successful join/leave; e.g. refresh “Events to join” on home. */
+  onJoinedOrLeft?: () => void;
 }
 
 const EventDetailsModal: React.FC<EventDetailsModalProps> = ({
@@ -28,7 +34,10 @@ const EventDetailsModal: React.FC<EventDetailsModalProps> = ({
   event,
   onClose,
   isPastEvent = false,
+  showJoinLeaveActions = false,
+  onJoinedOrLeft,
 }) => {
+  const { height: windowHeight } = useWindowDimensions();
   const scale = useSharedValue(0.8);
   const opacity = useSharedValue(0);
   
@@ -116,9 +125,21 @@ const EventDetailsModal: React.FC<EventDetailsModalProps> = ({
               </TouchableOpacity>
             )}
             {/* Event Details Card */}
-            <View className="w-full rounded-xl shadow-lg">
-              <EventDetailsCard event={event} />
-            </View>
+            <ScrollView
+              className="w-full"
+              style={{ maxHeight: Math.min(windowHeight * 0.72, 560) }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 16 }}
+            >
+              <View className="w-full rounded-xl shadow-lg">
+                <EventDetailsCard
+                  event={event}
+                  showJoinLeaveActions={showJoinLeaveActions && !isPastEvent}
+                  onJoinedOrLeft={onJoinedOrLeft}
+                />
+              </View>
+            </ScrollView>
           </Animated.View>
         </View>
       </View>

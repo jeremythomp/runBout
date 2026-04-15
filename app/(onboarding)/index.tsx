@@ -1,4 +1,4 @@
-import { completeOnboarding } from "@/services/UserService"; // Adjust import path as needed
+import { completeOnboarding } from "@/services/UserService";
 import { SPORTS_ICONS } from "@/utils/icons";
 import { getAuth } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
@@ -15,6 +15,22 @@ import {
   TouchableOpacity,
   View
 } from "react-native";
+
+// accentColor mirrors the fixed per-sport border/icon color from the Figma design.
+const SPORTS_DATA = [
+  { id: "basketball",      name: "Basketball",      image: SPORTS_ICONS.basketball,            accentColor: "#3ADE53" },
+  { id: "circuit-training",name: "Circuit Training",image: SPORTS_ICONS["circuit-training"],   accentColor: "#00B0FF" },
+  { id: "cricket",         name: "Cricket",          image: SPORTS_ICONS.cricket,               accentColor: "#00B0FF" },
+  { id: "football",        name: "Football",         image: SPORTS_ICONS.football,              accentColor: "#3ADE53" },
+  { id: "hiking",          name: "Hiking",           image: SPORTS_ICONS.hiking,                accentColor: "#3ADE53" },
+  { id: "hockey",          name: "Hockey",           image: SPORTS_ICONS.hockey,                accentColor: "#00B0FF" },
+  { id: "pickleball",      name: "Pickleball",       image: SPORTS_ICONS.pickleball,            accentColor: "#00B0FF" },
+  { id: "road-tennis",     name: "Road Tennis",      image: SPORTS_ICONS["road-tennis"],        accentColor: "#3ADE53" },
+  { id: "running",         name: "Running",          image: SPORTS_ICONS.running,               accentColor: "#3ADE53" },
+  { id: "skating",         name: "Skating",          image: SPORTS_ICONS.skating,               accentColor: "#00B0FF" },
+  { id: "tennis",          name: "Tennis",           image: SPORTS_ICONS.tennis,                accentColor: "#00B0FF" },
+  { id: "volleyball",      name: "Volleyball",       image: SPORTS_ICONS.volleyball,            accentColor: "#3ADE53" },
+];
 
 const Page = () => {
   const [firstName, setFirstName] = useState<string>("");
@@ -41,14 +57,11 @@ const Page = () => {
             userSelectedSports = userData?.selectedSports || [];
           }
 
-          // If no firstName in Firestore, fall back to Firebase Auth user data
           if (!userFirstName) {
             if (user.displayName) {
-              // Extract first name from displayName
               const nameParts = user.displayName.split(' ');
               userFirstName = nameParts[0] || "";
             } else if (user.email) {
-              // Extract name from email as last resort
               const emailParts = user.email.split('@');
               userFirstName = emailParts[0] || "User";
             } else {
@@ -61,7 +74,6 @@ const Page = () => {
         }
       } catch (error) {
         console.error("Error fetching user data:", error);
-        // Set a default name if everything fails
         setFirstName("User");
       }
     };
@@ -69,24 +81,9 @@ const Page = () => {
     fetchUserData();
   }, []);
 
-  const SPORTS_DATA = [
-    { id: "basketball", name: "Basketball", image: SPORTS_ICONS.basketball },
-    { id: "cricket", name: "Cricket", image: SPORTS_ICONS.cricket },
-    { id: "football", name: "Football", image: SPORTS_ICONS.football },
-    { id: "hockey", name: "Hockey", image: SPORTS_ICONS.hockey },
-    { id: "hiking", name: "Hiking", image: SPORTS_ICONS.hiking },
-    { id: "circuit-training", name: "Circuit Training", image: SPORTS_ICONS["circuit-training"] },
-    { id: "road-tennis", name: "Road Tennis", image: SPORTS_ICONS["road-tennis"] },
-    { id: "pickleball", name: "Pickleball", image: SPORTS_ICONS.pickleball },
-    { id: "running", name: "Running", image: SPORTS_ICONS.running },
-    { id: "skating", name: "Skating", image: SPORTS_ICONS.skating },
-    { id: "tennis", name: "Tennis", image: SPORTS_ICONS.tennis },
-    { id: "volleyball", name: "Volleyball", image: SPORTS_ICONS.volleyball },
-  ];
-
   const toggleSport = (sportId: string) => {
-    setSelectedSports(prev => 
-      prev.includes(sportId) 
+    setSelectedSports(prev =>
+      prev.includes(sportId)
         ? prev.filter(id => id !== sportId)
         : [...prev, sportId]
     );
@@ -100,10 +97,7 @@ const Page = () => {
 
     setLoading(true);
     try {
-      // Use the service to complete onboarding
       await completeOnboarding(selectedSports);
-      
-      // Navigate to home screen after successful onboarding
       router.replace("/(app)/(tabs)/(home)");
     } catch (error) {
       console.error("Error completing onboarding:", error);
@@ -119,27 +113,41 @@ const Page = () => {
       <TouchableOpacity
         key={item.id}
         onPress={() => toggleSport(item.id)}
-        className={`m-2 flex-1 items-center justify-center rounded-2xl p-4 ${
-          isSelected ? "bg-[#00B0FF]" : "bg-white"
-        }`}
-        style={{ aspectRatio: 1 }}
+        style={{
+          flex: 1,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          backgroundColor: isSelected ? item.accentColor : "#22272D",
+          borderRadius: 30,
+          borderWidth: 1,
+          borderColor: item.accentColor,
+          height: 40,
+          marginHorizontal: 6,
+          marginVertical: 6,
+          paddingHorizontal: 14,
+        }}
       >
-        <Image
-          source={item.image}
-          style={{
-            width: 40,
-            height: 40,
-            tintColor: isSelected ? "white" : "#333",
-          }}
-          resizeMode="contain"
-        />
         <Text
-          className={`mt-2 text-center text-sm font-medium ${
-            isSelected ? "text-white" : "text-gray-800"
-          }`}
+          style={{
+            color: isSelected ? "#000000" : "#FFFFFF",
+            fontSize: 14,
+            fontFamily: "Inter-Bold",
+            fontWeight: "700",
+          }}
+          numberOfLines={1}
         >
           {item.name}
         </Text>
+        <Image
+          source={item.image}
+          style={{
+            width: 20,
+            height: 20,
+            tintColor: isSelected ? "#000000" : item.accentColor,
+          }}
+          resizeMode="contain"
+        />
       </TouchableOpacity>
     );
   };
@@ -150,47 +158,92 @@ const Page = () => {
       style={{ flex: 1 }}
       resizeMode="cover"
     >
-      <StatusBar barStyle={"light-content"} />
-      <SafeAreaView className="flex-1 items-center p-4">
-        <Image
-          source={require("@/assets/images/Runbout_Man_white-01.png")}
-          resizeMode="contain"
-          className="mt-8 h-20 w-24"
-        />
-        <Text className="mb-2 mt-8 text-center text-5xl font-bold text-white">
-          Welcome{"\n"}
-          {firstName}!
-        </Text>
-        <Text className="mb-6 text-center text-lg text-white">
-          Tell us about your interests
-        </Text>
-
-        {/* Sports Grid */}
-        <View className="w-[90%] flex-1">
-          <FlatList
-            data={SPORTS_DATA}
-            renderItem={renderSportItem}
-            numColumns={2}
-            keyExtractor={(item) => item.id}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 20 }}
-          />
-        </View>
-
-        {/* Continue Button */}
+      <StatusBar barStyle="light-content" />
+      <SafeAreaView style={{ flex: 1 }}>
+        {/* Back arrow */}
         <TouchableOpacity
-          onPress={handleContinue}
-          disabled={loading || selectedSports.length === 0}
-          className={`w-[90%] rounded-2xl py-3 mb-16 ${
-            loading || selectedSports.length === 0
-              ? "bg-gray-400"
-              : "bg-[#00B0FF]"
-          }`}
+          onPress={() => router.back()}
+          style={{ position: "absolute", top: 51, left: 24, zIndex: 10 }}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Text className="text-center text-lg font-semibold text-white">
-            {loading ? "Saving..." : "Continue"}
-          </Text>
+          <Text style={{ color: "#00B0FF", fontSize: 22, fontWeight: "bold" }}>‹</Text>
         </TouchableOpacity>
+
+        <View style={{ flex: 1, alignItems: "center", paddingHorizontal: 16 }}>
+          {/* Logo */}
+          <Image
+            source={require("@/assets/images/Runbout_Man_white-01.png")}
+            resizeMode="contain"
+            style={{ marginTop: 32, height: 80, width: 96 }}
+          />
+
+          {/* Welcome heading */}
+          <Text
+            style={{
+              marginTop: 32,
+              marginBottom: 8,
+              color: "#FFFFFF",
+              fontSize: 40,
+              fontFamily: "Inter-Bold",
+              fontWeight: "700",
+              textAlign: "center",
+            }}
+          >
+            {`Welcome\n${firstName}!`}
+          </Text>
+
+          {/* Subtitle */}
+          <Text
+            style={{
+              marginBottom: 24,
+              color: "#00B0FF",
+              fontSize: 15,
+              fontFamily: "Inter",
+              textAlign: "center",
+            }}
+          >
+            Tell us about your interests
+          </Text>
+
+          {/* Sports Grid */}
+          <View style={{ width: "100%", flex: 1 }}>
+            <FlatList
+              data={SPORTS_DATA}
+              renderItem={renderSportItem}
+              numColumns={2}
+              keyExtractor={(item) => item.id}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 20 }}
+            />
+          </View>
+
+          {/* Continue Button */}
+          <TouchableOpacity
+            onPress={handleContinue}
+            disabled={loading || selectedSports.length === 0}
+            style={{
+              width: "90%",
+              borderRadius: 10,
+              paddingVertical: 10,
+              marginBottom: 32,
+              backgroundColor: "#00B0FF",
+              alignItems: "center",
+              opacity: loading || selectedSports.length === 0 ? 0.45 : 1,
+            }}
+          >
+            <Text
+              style={{
+                color: "#FFFFFF",
+                fontSize: 18,
+                fontFamily: "Inter-Bold",
+                fontWeight: "700",
+                textAlign: "center",
+              }}
+            >
+              {loading ? "Saving..." : "Continue"}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     </ImageBackground>
   );

@@ -1,11 +1,13 @@
+import AnimatedTabBar from "@/components/AnimatedTabBar";
 import EventCardMain from "@/components/EventCardMain";
 import EventDetailsModal from "@/components/EventDetailsModal";
 import Header from "@/components/Header";
-import { Event, getCommunityEventsBySports } from "@/services/EventService";
-import { useEventStore, useLoadUserCreatedEvents } from "@/stores/eventStore";
+import { Event, getCommunityEventsBySports, getEventById } from "@/services/EventService";
+import { useEventStore, useLoadCommunityEvents, useLoadUserCreatedEvents } from "@/stores/eventStore";
 import { useUserStore } from "@/stores/userStore";
+import { getAuth } from "@react-native-firebase/auth";
 import { router } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   Image,
@@ -15,12 +17,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const Events = () => {
@@ -28,11 +24,15 @@ const Events = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [activeTab, setActiveTab] = useState<"upcoming" | "past">("upcoming");
   const [communityEvents, setCommunityEvents] = useState<any[]>([]);
-  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
+  type SelectedEvent = Event & { isUserEvent?: boolean };
+  const [selectedEvent, setSelectedEvent] = useState<SelectedEvent | null>(null);
+  const selectedEventRef = useRef<SelectedEvent | null>(null);
+  selectedEventRef.current = selectedEvent;
   const [modalVisible, setModalVisible] = useState(false);
   
   const createdEvents = useEventStore((state) => state.userCreatedEvents || []);
   const loadUserCreatedEvents = useLoadUserCreatedEvents();
+  const loadCommunityEventsFromStore = useLoadCommunityEvents();
   
   // Get current user and sports interests from store
   const currentUser = useUserStore((state) => state.currentUser);
@@ -123,42 +123,22 @@ const Events = () => {
     });
   }, [allEvents]);
 
-  const TAB_CONFIG = useMemo(
-    () => ({
-      upcoming: { left: 0, width: 140, label: "Upcoming Events" },
-      past: { left: 160, width: 120, label: "Past Events" },
-    }),
+  const EVENTS_TABS = useMemo(
+    () => [
+      { key: "upcoming", label: "Upcoming Events" },
+      { key: "past", label: "Past Events" },
+    ],
     []
   );
 
-  type TabType = keyof typeof TAB_CONFIG;
-
-  // Animated values for position and width
-  const indicatorLeft = useSharedValue(0);
-  const indicatorWidth = useSharedValue<number>(TAB_CONFIG["upcoming"].width);
-
-  const updateActiveTab = useCallback(
-    (tab: TabType) => {
-      setActiveTab(tab);
-
-      const config = TAB_CONFIG[tab];
-      indicatorLeft.value = withTiming(config.left, {
-        duration: 300,
-        easing: Easing.out(Easing.cubic),
-      });
-      indicatorWidth.value = withTiming(config.width, {
-        duration: 300,
-        easing: Easing.out(Easing.cubic),
-      });
+  // Handle event card press (isUserEvent: created by user vs community discovery)
+  const handleEventPress = useCallback(
+    (event: Event, meta?: { isUserEvent?: boolean }) => {
+      setSelectedEvent({ ...event, isUserEvent: meta?.isUserEvent });
+      setModalVisible(true);
     },
-    [indicatorLeft, indicatorWidth, TAB_CONFIG]
+    []
   );
-
-  // Handle event card press
-  const handleEventPress = useCallback((event: Event) => {
-    setSelectedEvent(event);
-    setModalVisible(true);
-  }, []);
 
   // Handle modal close
   const handleModalClose = useCallback(() => {
@@ -166,35 +146,29 @@ const Events = () => {
     setSelectedEvent(null);
   }, []);
 
-  const animatedIndicatorStyle = useAnimatedStyle(() => ({
-    left: indicatorLeft.value,
-    width: indicatorWidth.value,
-  }));
-
-  // Tab Button Component
-  const TabButton = React.memo(
-    ({
-      tab,
-      isActive,
-      onPress,
-    }: {
-      tab: TabType;
-      isActive: boolean;
-      onPress: (tab: TabType) => void;
-    }) => (
-      <TouchableOpacity onPress={() => onPress(tab)}>
-        <Text
-          className={`text-xl font-bold ${
-            isActive ? "text-black" : "text-[#969696]"
-          }`}
-        >
-          {TAB_CONFIG[tab].label}
-        </Text>
-      </TouchableOpacity>
-    )
-  );
-
-  TabButton.displayName = "TabButton";
+  const handleJoinedOrLeft = useCallback(async () => {
+    await loadUserCreatedEvents(true);
+    await loadCommunityEventsFromStore(true);
+    if (userSports.length > 0) {
+      try {
+        const community = await getCommunityEventsBySports(userSports);
+        setCommunityEvents(community);
+      } catch (e) {
+        console.error("Error refreshing community events:", e);
+      }
+    }
+    const prev = selectedEventRef.current;
+    if (prev?.id) {
+      try {
+        const fresh = await getEventById(prev.id);
+        if (fresh) {
+          setSelectedEvent({ ...fresh, isUserEvent: prev.isUserEvent });
+        }
+      } catch (e) {
+        console.error("Error refreshing event:", e);
+      }
+    }
+  }, [loadUserCreatedEvents, loadCommunityEventsFromStore, userSports]);
 
   return (
     <SafeAreaView className="relative mx-8 flex-1">
@@ -272,7 +246,7 @@ const Events = () => {
                 event={item} 
                 size="small" 
                 index={index} 
-                onPress={handleEventPress}
+                onPress={(e) => handleEventPress(e, { isUserEvent: true })}
               />
             </View>
           )}
@@ -302,25 +276,17 @@ const Events = () => {
       </View>
 
       {/* upcoming/past events list */}
-      <View className="relative mt-8">
-        <View className="flex-row items-center gap-8 pb-3">
-          {Object.keys(TAB_CONFIG).map((tab) => (
-            <TabButton
-              key={tab}
-              tab={tab as TabType}
-              isActive={activeTab === tab}
-              onPress={updateActiveTab}
-            />
-          ))}
-        </View>
-        {/* Gray separator line */}
-        <View className="h-px bg-[#969696]" />
-        {/* Green indicator - positioned on top of gray line */}
-        <Animated.View
-          className="absolute bottom-0 h-1 rounded-full bg-[#3ADE53]"
-          style={[animatedIndicatorStyle, { transform: [{ translateY: 2 }] }]}
-        />
-      </View>
+      <AnimatedTabBar
+        tabs={EVENTS_TABS}
+        activeTab={activeTab}
+        onTabChange={(key) => setActiveTab(key as "upcoming" | "past")}
+        containerClassName="relative mt-8"
+        tabRowClassName="flex-row items-center gap-8 pb-3"
+        tabClassName=""
+        activeTextClassName="text-xl font-bold text-black"
+        inactiveTextClassName="text-xl font-bold text-[#969696]"
+        separatorClassName="h-px bg-[#969696]"
+      />
 
       {/* Tab content */}
       <View className="mt-5 flex-1">
@@ -356,7 +322,11 @@ const Events = () => {
                         <EventCardMain 
                           event={item} 
                           size="long"
-                          onPress={handleEventPress} 
+                          onPress={(e) =>
+                            handleEventPress(e, {
+                              isUserEvent: Boolean((item as { isUserEvent?: boolean }).isUserEvent),
+                            })
+                          }
                           borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                           iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                         />
@@ -403,7 +373,11 @@ const Events = () => {
                         <EventCardMain 
                           event={item} 
                           size="long"
-                          onPress={handleEventPress} 
+                          onPress={(e) =>
+                            handleEventPress(e, {
+                              isUserEvent: Boolean((item as { isUserEvent?: boolean }).isUserEvent),
+                            })
+                          }
                           borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                           iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                         />
@@ -424,6 +398,13 @@ const Events = () => {
         visible={modalVisible}
         event={selectedEvent}
         onClose={handleModalClose}
+        isPastEvent={activeTab === "past"}
+        showJoinLeaveActions={Boolean(
+          activeTab === "upcoming" &&
+            selectedEvent &&
+            selectedEvent.createdByUserId !== getAuth().currentUser?.uid
+        )}
+        onJoinedOrLeft={handleJoinedOrLeft}
       />
     </SafeAreaView>
   );

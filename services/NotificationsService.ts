@@ -45,14 +45,23 @@ const safeToDate = (timestamp: any): Date => {
     return new Date(timestamp);
   }
   
-  console.warn('Unable to parse timestamp:', timestamp);
   return new Date();
 };
 
 export interface Notification {
   id: string;
   userId: string;
-  type: 'event_invitation' | 'event_reminder' | 'friend_request' | 'event_update' | 'event_cancelled';
+  type:
+    | 'event_invitation'
+    | 'event_reminder'
+    | 'friend_request'
+    | 'event_update'
+    | 'event_cancelled'
+    | 'booking_request'
+    | 'booking_approved'
+    | 'booking_rejected'
+    | 'event_joined'
+    | 'event_left';
   title: string;
   message: string;
   read: boolean;
@@ -97,8 +106,8 @@ export const getUserNotifications = async (): Promise<Notification[]> => {
       });
     });
     
-    // Sort by creation date, newest first
-    return notifications.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    // Sort by creation date, newest first, and cap at 15
+    return notifications.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 15);
   } catch (error) {
     console.error("Error getting user notifications:", error);
     throw error;

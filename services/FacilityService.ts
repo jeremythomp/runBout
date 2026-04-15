@@ -68,7 +68,6 @@ export const getAllFacilities = async (): Promise<Facility[]> => {
   } catch (error: any) {
     // Handle specific Firestore errors
     if (error?.code === 'firestore/permission-denied') {
-      console.warn("Permission denied when fetching facilities. User may not be authenticated.");
       return []; // Return empty array instead of throwing
     }
     
