@@ -23,6 +23,7 @@ interface UserData {
   displayName?: string;
   email?: string;
   role?: string;
+  isFacility?: boolean;
 }
 
 const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
@@ -79,10 +80,15 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
         const userDoc = await getDoc(doc(db, "users", event.createdByUserId));
         if (userDoc.exists()) {
           const userData = userDoc.data();
+          const isFacility = userData?.isFacility || false;
+          const displayName = isFacility
+            ? userData?.facilityName || "Unknown Facility"
+            : userData?.firstName || userData?.displayName?.split(" ")[0] || "Unknown";
           setCreatorData({
-            displayName: userData?.displayName || userData?.email || "Unknown",
+            displayName,
             email: userData?.email,
             role: userData?.role || "Event Organizer",
+            isFacility,
           });
         }
       } catch (error) {

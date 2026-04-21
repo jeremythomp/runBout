@@ -4,6 +4,7 @@ import Header from "@/components/Header";
 import { Event } from "@/services/EventService";
 import { useAdminStore } from "@/stores/adminStore";
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -68,6 +69,10 @@ export default function AdminEvents() {
     loadEvents();
   }, [loadEvents]);
 
+  const handleEventPress = useCallback((e: Event) => {
+    router.push({ pathname: "/(app)/event/[id]", params: { id: e.id } });
+  }, []);
+
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]" edges={["top"]}>
       {/* Header */}
@@ -122,6 +127,7 @@ export default function AdminEvents() {
               event={item as unknown as Event}
               size="long"
               index={index}
+              onPress={handleEventPress}
             />
           </View>
         )}

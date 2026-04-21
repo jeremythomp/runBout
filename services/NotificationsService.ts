@@ -13,6 +13,10 @@ import {
   where,
   writeBatch,
 } from "@react-native-firebase/firestore";
+import {
+  isNotificationTypeEnabled,
+  normalizeNotificationPreferences,
+} from "@/utils/notificationPreferences";
 
 const db = getFirestore();
 
@@ -61,7 +65,10 @@ export interface Notification {
     | 'booking_approved'
     | 'booking_rejected'
     | 'event_joined'
-    | 'event_left';
+    | 'event_left'
+    | 'organiser_new_event'
+    | 'event_invite_accepted'
+    | 'event_invite_declined';
   title: string;
   message: string;
   read: boolean;
@@ -186,6 +193,42 @@ export const markNotificationAsRead = async (notificationId: string): Promise<vo
 };
 
 /**
+ * Mark a notification as unread (e.g. undo accept on an invite)
+ */
+export const markNotificationAsUnread = async (
+  notificationId: string
+): Promise<void> => {
+  try {
+    const auth = getAuth();
+    const user = auth.currentUser;
+
+    if (!user) {
+      throw new Error("No authenticated user found");
+    }
+
+    const notificationRef = doc(db, "notifications", notificationId);
+    const notificationDoc = await getDoc(notificationRef);
+
+    if (!notificationDoc.exists()) {
+      throw new Error("Notification not found");
+    }
+
+    const notificationData = notificationDoc.data();
+    if (notificationData.userId !== user.uid) {
+      throw new Error("Unauthorized: Cannot update another user's notification");
+    }
+
+    await updateDoc(notificationRef, {
+      read: false,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error("Error marking notification as unread:", error);
+    throw error;
+  }
+};
+
+/**
  * Delete a single notification
  */
 export const deleteNotification = async (notificationId: string): Promise<void> => {
@@ -233,6 +276,15 @@ export const createNotification = async (
     
     if (!currentUser) {
       throw new Error("No authenticated user found");
+    }
+
+    const recipientRef = doc(db, "users", userId);
+    const recipientSnap = await getDoc(recipientRef);
+    const prefs = normalizeNotificationPreferences(
+      recipientSnap.exists() ? recipientSnap.data()?.notificationPreferences : undefined
+    );
+    if (!isNotificationTypeEnabled(prefs, type)) {
+      return;
     }
 
     const notificationsRef = collection(db, "notifications");

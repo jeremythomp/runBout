@@ -13,7 +13,6 @@ import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function ProfileEditScreen() {
@@ -31,11 +30,6 @@ export default function ProfileEditScreen() {
   const isLoadingSports = useSportsLoading();
   const loadUserSportsInterests = useLoadUserSportsInterests();
   const updateUserSportsInterests = useUpdateUserSportsInterests();
-
-  // Animation values
-  const containerHeight = useSharedValue(80); // Initial height for display mode
-  const displayOpacity = useSharedValue(1); // For display mode icons
-  const editOpacity = useSharedValue(0); // For edit mode icons
 
   useEffect(() => {
     const loadUserData = async () => {
@@ -82,31 +76,14 @@ export default function ProfileEditScreen() {
     loadUserData();
   }, [loadUserSportsInterests]);
 
-  // Sync store sports interests with local state when they change
+  // Sync store sports interests with local state when they change, but not while the user is editing
   useEffect(() => {
+    if (isEditingInterests) return;
     setLocalSelectedInterests(userSportsInterests);
     setOriginalInterests(userSportsInterests);
-  }, [userSportsInterests]);
+  }, [userSportsInterests, isEditingInterests]);
 
-  const toggleEditMode = () => {
-    if (!isEditingInterests) {
-      // Expanding - fade out display icons, then fade in edit icons
-      displayOpacity.value = withTiming(0, { duration: 150 });
-      containerHeight.value = withTiming(180, { duration: 300 });
-      setTimeout(() => {
-        setIsEditingInterests(true);
-        editOpacity.value = withTiming(1, { duration: 150 });
-      }, 150);
-    } else {
-      // Collapsing - fade out edit icons, then fade in display icons
-      editOpacity.value = withTiming(0, { duration: 150 });
-      containerHeight.value = withTiming(80, { duration: 300 });
-      setTimeout(() => {
-        setIsEditingInterests(false);
-        displayOpacity.value = withTiming(1, { duration: 150 });
-      }, 150);
-    }
-  };
+  const toggleEditMode = () => setIsEditingInterests(prev => !prev);
 
   const toggleInterest = (interestId: string) => {
     setLocalSelectedInterests(prev =>
@@ -121,8 +98,7 @@ export default function ProfileEditScreen() {
 
     try {
       await updateUserSportsInterests(localSelectedInterests);
-      setOriginalInterests(localSelectedInterests);
-      toggleEditMode();
+      setIsEditingInterests(false);
       Alert.alert("Success", "Your interests have been updated successfully!");
     } catch (error) {
       console.error("Error saving interests:", error);
@@ -131,34 +107,13 @@ export default function ProfileEditScreen() {
   };
 
   const cancelEdit = () => {
-    // Reset to original interests
     setLocalSelectedInterests(originalInterests);
-    toggleEditMode();
+    setIsEditingInterests(false);
   };
 
   const handleSave = () => {
-    // Since this is now a read-only profile view, just navigate back
     router.back();
   };
-
-  // Animated styles
-  const animatedContainerStyle = useAnimatedStyle(() => {
-    return {
-      height: containerHeight.value,
-    };
-  });
-
-  const displayAnimatedStyle = useAnimatedStyle(() => {
-    return {
-      opacity: displayOpacity.value,
-    };
-  });
-
-  const editAnimatedStyle = useAnimatedStyle(() => {
-    return {
-      opacity: editOpacity.value,
-    };
-  });
 
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]">
@@ -201,7 +156,7 @@ export default function ProfileEditScreen() {
             <Text className="text-lg text-gray-800">{email}</Text>
           </View>
 
-          {/* Interests - Animated Section */}
+          {/* Interests */}
           <View className="ml-10 mt-4 flex-row items-center gap-x-6">
             <Text className="text-lg font-light text-gray-800">Interests</Text>
             <TouchableOpacity onPress={toggleEditMode} disabled={isLoadingSports}>
@@ -214,10 +169,10 @@ export default function ProfileEditScreen() {
             </TouchableOpacity>
           </View>
 
-          <Animated.View style={[animatedContainerStyle]} className="overflow-hidden rounded-xl bg-white">
+          <View style={{ overflow: 'hidden', borderRadius: 12, backgroundColor: '#FFFFFF' }}>
             {!isEditingInterests ? (
               // Display mode - show only selected interests
-              <Animated.View style={[displayAnimatedStyle]} className="flex-1 justify-center p-4">
+              <View style={{ padding: 16 }}>
                 <View className="flex-row flex-wrap justify-center gap-4">
                   {allSports
                     .filter((sport) => localSelectedInterests.includes(sport.id))
@@ -236,10 +191,10 @@ export default function ProfileEditScreen() {
                       </View>
                     ))}
                 </View>
-              </Animated.View>
+              </View>
             ) : (
               // Edit mode - show all interests with toggle functionality
-              <Animated.View style={[editAnimatedStyle]} className="flex-1">
+              <View>
                 <View className="flex-row flex-wrap justify-center gap-4 py-4">
                   {allSports.map((sport) => (
                     <TouchableOpacity
@@ -262,7 +217,7 @@ export default function ProfileEditScreen() {
                 </View>
                 
                 {/* Save/Cancel buttons */}
-                <View className="mt-4 flex-row justify-around">
+                <View className="mt-4 flex-row justify-around pb-4">
                   <TouchableOpacity
                     onPress={cancelEdit}
                     className="rounded-lg bg-gray-200 px-6 py-2"
@@ -280,9 +235,9 @@ export default function ProfileEditScreen() {
                     </Text>
                   </TouchableOpacity>
                 </View>
-              </Animated.View>
+              </View>
             )}
-          </Animated.View>
+          </View>
         </View>
 
         {/* Done Button */}

@@ -1,7 +1,6 @@
 import AddFriendModal from "@/components/AddFriendModal";
 import Avatar from "@/components/Avatar";
 import EventCardMain from "@/components/EventCardMain";
-import EventDetailsModal from "@/components/EventDetailsModal";
 import FacilityProfileSection, { EditableField } from "@/components/FacilityProfileSection";
 import AdminAddModal from "@/components/modals/AdminAddModal";
 import AmenitiesEditModal from "@/components/modals/AmenitiesEditModal";
@@ -10,15 +9,16 @@ import ContactInfoEditModal from "@/components/modals/ContactInfoEditModal";
 import EquipmentEditModal from "@/components/modals/EquipmentEditModal";
 import OpeningHoursEditModal from "@/components/modals/OpeningHoursEditModal";
 import { useNotifications } from "@/hooks/useNotifications";
-import { Event, getAllUserEvents, getEventById } from "@/services/EventService";
+import { Event, getAllUserEvents } from "@/services/EventService";
 import { Friend, FriendsService } from "@/services/FriendsService";
 import { useCurrentUser, useIsFacility, useIsPlatformAdmin, useUserStore } from "@/stores/userStore";
 import { getUiIcon } from "@/utils/icons";
+import { formatTimeDisplay } from "@/utils/openingHours";
 import { getUserMemberSince } from "@/utils/userHelpers";
 import { Ionicons } from "@expo/vector-icons";
 import { getAuth } from "@react-native-firebase/auth";
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, Image, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { doc, getFirestore, updateDoc } from "@react-native-firebase/firestore";
@@ -27,6 +27,11 @@ const MONTHS = [
   "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
   "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
 ];
+
+/** Matches Events tab “Created Events” carousel; EventCardMain small uses width 100% of parent. */
+const ACTIVITY_CARD_WIDTH = 220;
+const ACTIVITY_CARD_GAP = 11;
+const ACTIVITY_CARD_SNAP_INTERVAL = ACTIVITY_CARD_WIDTH + ACTIVITY_CARD_GAP;
 
 const normalizeAmenity = (a: any): string =>
   typeof a === 'string' ? a : a?.name ?? '';
@@ -46,10 +51,6 @@ export default function ProfileScreen() {
   const [eventsLoading, setEventsLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState<string>(MONTHS[new Date().getMonth()]);
   const [isMonthDropdownOpen, setIsMonthDropdownOpen] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
-  const selectedEventRef = useRef<Event | null>(null);
-  selectedEventRef.current = selectedEvent;
-  const [modalVisible, setModalVisible] = useState(false);
   const [currentEventPage, setCurrentEventPage] = useState(0);
   
   // Facility-specific modal states
@@ -143,26 +144,8 @@ export default function ProfileScreen() {
   };
 
   const handleEventPress = useCallback((event: Event) => {
-    setSelectedEvent(event);
-    setModalVisible(true);
+    router.push({ pathname: "/(app)/event/[id]", params: { id: event.id } });
   }, []);
-
-  const handleModalClose = useCallback(() => {
-    setModalVisible(false);
-    setSelectedEvent(null);
-  }, []);
-
-  const handleJoinedOrLeftFromProfile = useCallback(async () => {
-    await loadUserEvents();
-    const id = selectedEventRef.current?.id;
-    if (!id) return;
-    try {
-      const fresh = await getEventById(id);
-      if (fresh) setSelectedEvent(fresh);
-    } catch (e) {
-      console.error("Error refreshing event after join/leave:", e);
-    }
-  }, [loadUserEvents]);
 
   // Filter events by selected month
   const filteredEvents = useMemo(() => {
@@ -446,7 +429,7 @@ export default function ProfileScreen() {
                         color: '#000000' 
                       }}>
                         {schedule.isOpen
-                          ? `${schedule.openTime} - ${schedule.closeTime}`
+                          ? `${formatTimeDisplay(schedule.openTime)} - ${formatTimeDisplay(schedule.closeTime)}`
                           : "Closed"}
                       </Text>
                       <TouchableOpacity 
@@ -882,7 +865,7 @@ export default function ProfileScreen() {
       <AmenitiesEditModal
         visible={amenitiesModalVisible}
         onClose={() => setAmenitiesModalVisible(false)}
-        initialData={(currentUser?.amenities ?? []).map(normalizeAmenity)}
+        initialData={currentUser?.amenities ?? []}
       />
       <EquipmentEditModal
         visible={equipmentModalVisible}
@@ -1123,25 +1106,31 @@ export default function ProfileScreen() {
                     keyExtractor={(item) => item.id}
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    pagingEnabled
-                    snapToInterval={231}
+                    pagingEnabled={false}
+                    snapToInterval={ACTIVITY_CARD_SNAP_INTERVAL}
+                    snapToAlignment="start"
                     decelerationRate="fast"
                     contentContainerStyle={{ paddingHorizontal: 16 }}
-                    ItemSeparatorComponent={() => <View style={{ width: 11 }} />}
+                    ItemSeparatorComponent={() => (
+                      <View style={{ width: ACTIVITY_CARD_GAP }} />
+                    )}
                     onScroll={(event) => {
                       const pageIndex = Math.round(
-                        event.nativeEvent.contentOffset.x / 231
+                        event.nativeEvent.contentOffset.x /
+                          ACTIVITY_CARD_SNAP_INTERVAL
                       );
                       setCurrentEventPage(pageIndex);
                     }}
                     scrollEventThrottle={16}
                     renderItem={({ item, index }) => (
-                      <EventCardMain 
-                        event={item} 
-                        size="small"
-                        index={index}
-                        onPress={handleEventPress} 
-                      />
+                      <View style={{ width: ACTIVITY_CARD_WIDTH }}>
+                        <EventCardMain
+                          event={item}
+                          size="small"
+                          index={index}
+                          onPress={handleEventPress}
+                        />
+                      </View>
                     )}
                   />
                   
@@ -1183,14 +1172,6 @@ export default function ProfileScreen() {
         onRefreshFriends={loadFriends}
       />
 
-      {/* Event Details Modal */}
-      <EventDetailsModal
-        visible={modalVisible}
-        event={selectedEvent}
-        onClose={handleModalClose}
-        showJoinLeaveActions
-        onJoinedOrLeft={handleJoinedOrLeftFromProfile}
-      />
     </SafeAreaView>
   );
 }

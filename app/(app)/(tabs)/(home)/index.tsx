@@ -2,16 +2,25 @@ import AdBanner from "@/components/AdBanner";
 import AnimatedTabBar from "@/components/AnimatedTabBar";
 import EventCardMain from "@/components/EventCardMain";
 import EventCardUpcoming from "@/components/EventCardUpcoming";
-import EventDetailsModal from "@/components/EventDetailsModal";
 import Header from "@/components/Header";
 import { useUserWelcome } from "@/hooks/useUserWelcome";
 import { Ad, getActiveAds } from "@/services/AdminService";
-import { Event, getEventById, getEventsToJoin } from "@/services/EventService";
+import { Event, getEventsToJoin } from "@/services/EventService";
 import { useCommunityEvents, useLoadAllEvents, useUserCreatedEvents, useUserJoinedEvents } from "@/stores/eventStore";
 import { useCurrentUser, useIsFacility } from "@/stores/userStore";
 import { getAuth } from "@react-native-firebase/auth";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { router } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import FacilityHomeScreen from "./facility";
 
@@ -32,11 +41,8 @@ const IndividualHomeScreen = () => {
   
   const [activeTab, setActiveTab] = useState<"upcoming" | "past">("upcoming");
   const [isLoading, setIsLoading] = useState(true);
-  
-  // Past event modal states
-  const [selectedPastEvent, setSelectedPastEvent] = useState<Event | null>(null);
-  const [isPastEventModalVisible, setIsPastEventModalVisible] = useState(false);
-  
+  const [refreshing, setRefreshing] = useState(false);
+
   // Events to Join states
   const [eventsToJoin, setEventsToJoin] = useState<Event[]>([]);
   const [eventsToJoinLoading, setEventsToJoinLoading] = useState(true);
@@ -45,44 +51,9 @@ const IndividualHomeScreen = () => {
   const [currentEventPage, setCurrentEventPage] = useState(0);
   const [activeAds, setActiveAds] = useState<Ad[]>([]);
 
-  const [joinDetailEvent, setJoinDetailEvent] = useState<Event | null>(null);
-  const [joinDetailVisible, setJoinDetailVisible] = useState(false);
-  const joinDetailEventRef = useRef<Event | null>(null);
-  joinDetailEventRef.current = joinDetailEvent;
-
-  const openJoinableEventDetail = useCallback((event: Event) => {
-    setJoinDetailEvent(event);
-    setJoinDetailVisible(true);
+  const openEventDetail = useCallback((event: Event) => {
+    router.push({ pathname: "/(app)/event/[id]", params: { id: event.id } });
   }, []);
-
-  const closeJoinDetailModal = useCallback(() => {
-    setJoinDetailVisible(false);
-    setJoinDetailEvent(null);
-  }, []);
-
-  const handleJoinedOrLeftHome = useCallback(async () => {
-    const id = joinDetailEventRef.current?.id;
-    if (id) {
-      try {
-        const fresh = await getEventById(id);
-        if (fresh) setJoinDetailEvent(fresh);
-      } catch (e) {
-        console.error("Error refreshing event detail:", e);
-      }
-    }
-    const auth = getAuth();
-    const u = auth.currentUser;
-    const sports = currentUser?.selectedSports || [];
-    if (u && sports.length > 0) {
-      try {
-        const events = await getEventsToJoin(sports, u.uid);
-        setEventsToJoin(events);
-      } catch (e) {
-        console.error("Error refreshing events to join:", e);
-      }
-    }
-    await loadAllEvents(true);
-  }, [currentUser?.selectedSports, loadAllEvents]);
 
   const HOME_TABS = useMemo(
     () => [
@@ -102,24 +73,24 @@ const IndividualHomeScreen = () => {
     loadData();
   }, [loadAllEvents]);
 
-  // Load events to join
-  useEffect(() => {
-    const loadEventsToJoin = async () => {
+  const loadEventsToJoinData = useCallback(
+    async (options?: { silent?: boolean }) => {
+      const silent = options?.silent === true;
       try {
-        setEventsToJoinLoading(true);
+        if (!silent) {
+          setEventsToJoinLoading(true);
+        }
         const auth = getAuth();
         const user = auth.currentUser;
-        
+
         if (!user) {
           setEventsToJoin([]);
-          setEventsToJoinLoading(false);
           return;
         }
 
         const userSports = currentUser?.selectedSports || [];
         if (userSports.length === 0) {
           setEventsToJoin([]);
-          setEventsToJoinLoading(false);
           return;
         }
 
@@ -129,13 +100,38 @@ const IndividualHomeScreen = () => {
         console.error("Error loading events to join:", error);
         setEventsToJoin([]);
       } finally {
-        setEventsToJoinLoading(false);
+        if (!silent) {
+          setEventsToJoinLoading(false);
+        }
       }
-    };
+    },
+    [currentUser]
+  );
 
-    // Always try to load, even if currentUser is null (will handle in function)
-    loadEventsToJoin();
-  }, [currentUser]);
+  // Load events to join
+  useEffect(() => {
+    void loadEventsToJoinData();
+  }, [loadEventsToJoinData]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        loadAllEvents(true),
+        loadEventsToJoinData({ silent: true }),
+        currentUser
+          ? getActiveAds()
+              .then(setActiveAds)
+              .catch((err) => {
+                console.error("Error loading active ads:", err);
+                setActiveAds([]);
+              })
+          : Promise.resolve(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadAllEvents, loadEventsToJoinData, currentUser]);
 
   // Load active ads when user is authenticated
   useEffect(() => {
@@ -186,7 +182,18 @@ const IndividualHomeScreen = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]" edges={['top']}>
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#00B0FF"
+            colors={["#00B0FF"]}
+          />
+        }
+      >
         {/* Header */}
         <View className="px-6 pt-2">
           <Header />
@@ -227,7 +234,7 @@ const IndividualHomeScreen = () => {
               ) : upcomingEvents.length > 0 ? (
                 <EventCardUpcoming
                   event={upcomingEvents[0]}
-                  onPress={() => openJoinableEventDetail(upcomingEvents[0])}
+                  onPress={() => openEventDetail(upcomingEvents[0])}
                 />
               ) : (
                 <View className="h-[180px] items-center justify-center rounded-[10px] border-2 border-dashed border-gray-300 bg-white">
@@ -255,7 +262,7 @@ const IndividualHomeScreen = () => {
                         event={event}
                         size="small"
                         index={index}
-                        onPress={() => openJoinableEventDetail(event)}
+                        onPress={() => openEventDetail(event)}
                       />
                     </View>
                   ))
@@ -266,7 +273,7 @@ const IndividualHomeScreen = () => {
                         event={nextTwoEvents[0]}
                         size="small"
                         index={0}
-                        onPress={() => openJoinableEventDetail(nextTwoEvents[0])}
+                        onPress={() => openEventDetail(nextTwoEvents[0])}
                       />
                     </View>
                     <View className="flex-1 items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white py-8">
@@ -455,7 +462,7 @@ const IndividualHomeScreen = () => {
                             borderColor={accentColor}
                             iconColor={accentColor}
                             showSpacesLeft={true}
-                            onPress={() => openJoinableEventDetail(event)}
+                            onPress={() => openEventDetail(event)}
                           />
                         </View>
                       </View>
@@ -492,10 +499,7 @@ const IndividualHomeScreen = () => {
                     size="long"
                     borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
                     iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                    onPress={() => {
-                      setSelectedPastEvent(event);
-                      setIsPastEventModalVisible(true);
-                    }}
+                    onPress={() => openEventDetail(event)}
                   />
                 ))}
               </View>
@@ -510,28 +514,6 @@ const IndividualHomeScreen = () => {
         {/* Bottom Padding */}
         <View className="h-8" />
       </ScrollView>
-
-      {/* Past Event Details Modal */}
-      <EventDetailsModal
-        visible={isPastEventModalVisible}
-        event={selectedPastEvent}
-        onClose={() => {
-          setIsPastEventModalVisible(false);
-          setSelectedPastEvent(null);
-        }}
-        isPastEvent={true}
-        showJoinLeaveActions={false}
-      />
-
-      {/* Upcoming / joinable event detail (join & leave) */}
-      <EventDetailsModal
-        visible={joinDetailVisible}
-        event={joinDetailEvent}
-        onClose={closeJoinDetailModal}
-        isPastEvent={false}
-        showJoinLeaveActions
-        onJoinedOrLeft={handleJoinedOrLeftHome}
-      />
     </SafeAreaView>
   );
 };

@@ -5,8 +5,11 @@ import { getAuth, signOut } from "@react-native-firebase/auth";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import { router } from "expo-router";
 import React, { useCallback, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
 import { Alert, ScrollView, Switch, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useUserStore } from "@/stores/userStore";
+import { normalizeNotificationPreferences } from "@/utils/notificationPreferences";
 
 interface SettingItemProps {
   label: string;
@@ -37,10 +40,21 @@ const SettingItem: React.FC<SettingItemProps> = ({
 );
 
 export default function AdminSettings() {
-  const [pushNotifications, setPushNotifications] = useState(true);
-  const [emailNotifications, setEmailNotifications] = useState(false);
+  const loadCurrentUser = useUserStore((s) => s.loadCurrentUser);
+  const currentUser = useUserStore((s) => s.currentUser);
+  const updateNotificationPreferences = useUserStore(
+    (s) => s.updateNotificationPreferences
+  );
+  const prefs = normalizeNotificationPreferences(currentUser?.notificationPreferences);
+
   const [signingOut, setSigningOut] = useState(false);
   const [termsModalVisible, setTermsModalVisible] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadCurrentUser(true);
+    }, [loadCurrentUser])
+  );
 
   const handleSignOut = useCallback(async () => {
     Alert.alert("Sign Out", "Are you sure you want to sign out?", [
@@ -98,8 +112,12 @@ export default function AdminSettings() {
             showArrow={false}
             rightElement={
               <Switch
-                value={pushNotifications}
-                onValueChange={setPushNotifications}
+                value={prefs.pushEnabled}
+                onValueChange={(value) => {
+                  updateNotificationPreferences({ pushEnabled: value }).catch(() => {
+                    Alert.alert("Error", "Could not update notification settings.");
+                  });
+                }}
                 trackColor={{ false: "#D1D5DB", true: "#00B0FF" }}
                 thumbColor="#FFFFFF"
                 ios_backgroundColor="#D1D5DB"
@@ -111,8 +129,12 @@ export default function AdminSettings() {
             showArrow={false}
             rightElement={
               <Switch
-                value={emailNotifications}
-                onValueChange={setEmailNotifications}
+                value={prefs.emailEnabled}
+                onValueChange={(value) => {
+                  updateNotificationPreferences({ emailEnabled: value }).catch(() => {
+                    Alert.alert("Error", "Could not update notification settings.");
+                  });
+                }}
                 trackColor={{ false: "#D1D5DB", true: "#00B0FF" }}
                 thumbColor="#FFFFFF"
                 ios_backgroundColor="#D1D5DB"

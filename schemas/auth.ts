@@ -1,3 +1,7 @@
+import {
+  dayScheduleSchema as _dayScheduleSchema,
+  openingHoursSchema as _openingHoursSchema,
+} from "@/schemas/facility";
 import { z } from "zod";
 
 export const signupSchema = z
@@ -83,16 +87,12 @@ export const facilitySignupSchema = z.object({
   path: ["confirmPassword"],
 });
 
-// Schedule types
-export const dayScheduleSchema = z.object({
-  isOpen: z.boolean(),
-  openTime: z.string(),
-  closeTime: z.string(),
-});
+// Schedule types — re-exported from schemas/facility for a single source of truth.
+export { dayScheduleSchema, openingHoursSchema } from "@/schemas/facility";
 
 export const facilityOnboardingStep1Schema = z.object({
   description: z.string().max(500, "Description must be less than 500 characters").optional(),
-  openingHours: z.record(z.string(), dayScheduleSchema),
+  openingHours: _openingHoursSchema,
 });
 
 // Facility onboarding step 2 types
@@ -121,7 +121,7 @@ export type SignupFormData = z.infer<typeof signupSchema>;
 export type LoginFormData = z.infer<typeof loginSchema>;
 export type FacilitySignupFormData = z.infer<typeof facilitySignupSchema>;
 export type FacilityOnboardingStep1FormData = z.infer<typeof facilityOnboardingStep1Schema>;
-export type DaySchedule = z.infer<typeof dayScheduleSchema>;
+export type DaySchedule = z.infer<typeof _dayScheduleSchema>;
 export type FacilityOnboardingStep2FormData = z.infer<typeof facilityOnboardingStep2Schema>;
 export type FacilityFeature = z.infer<typeof facilityFeatureSchema>;
 export type Amenity = z.infer<typeof amenitySchema>;

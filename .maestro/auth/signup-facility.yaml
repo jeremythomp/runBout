@@ -1,0 +1,85 @@
+appId: com.runbout.runboutapp
+---
+# Facility Signup Flow (Two-Step Onboarding)
+# NOTE: Requires a unique email each run. Cleanup accounts via admin scripts.
+
+- launchApp:
+    clearState: true
+
+- waitForAnimationToEnd
+
+# Navigate through Expo dev client launcher to connect to the Metro server
+- extendedWaitUntil:
+    visible:
+      text: "DEVELOPMENT SERVERS"
+    timeout: 10000
+- tapOn:
+    text: "runBout"
+- extendedWaitUntil:
+    visible:
+      text: "Log in|Sign up"
+    timeout: 30000
+
+- waitForAnimationToEnd
+
+# Navigate to signup choice (home screen button)
+- tapOn:
+    text: "Sign up"
+
+- waitForAnimationToEnd
+
+# Choose "Sporting Facility" account type
+- tapOn:
+    text: "Sporting Facility"
+
+- waitForAnimationToEnd
+
+# Fill in facility signup form
+- tapOn:
+    text: "Facility Name"
+- inputText: "Test Sports Centre"
+
+- tapOn:
+    text: "Facility Type"
+- inputText: "Gymnasium"
+
+- tapOn:
+    text: "Primary Contact"
+- inputText: "Jane Manager"
+
+- tapOn:
+    text: "Phone"
+- inputText: "+18681234567"
+
+- tapOn:
+    text: "Email"
+- inputText: "test.facility@runbout.test"
+
+- tapOn:
+    text: "Business Registration Number"
+- inputText: "BRN-TEST-001"
+
+- tapOn:
+    text: "Password"
+- inputText: "FacilityPass123"
+
+- tapOn:
+    text: "Confirm Password"
+- inputText: "FacilityPass123"
+
+# The address field uses LocationPicker — scroll to find the Continue button
+- scroll
+
+# Submit
+- tapOn:
+    text: "Continue"
+
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: "Opening Hours|Tell us about your facility"
+    timeout: 15000
+
+# Assert onboarding step 1 is visible
+- assertVisible:
+    text: "Opening Hours|Tell us about your facility"

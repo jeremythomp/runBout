@@ -6,7 +6,6 @@ import Animated, {
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming
 } from 'react-native-reanimated';
 
@@ -33,10 +32,7 @@ const AnimatedSportButton: React.FC<AnimatedSportButtonProps> = ({
   const selectedProgress = useSharedValue(0);
 
   useEffect(() => {
-    scale.value = withSpring(isSelected ? 1.08 : 1, {
-      damping: 15,
-      stiffness: 150,
-    });
+    scale.value = withTiming(isSelected ? 1.08 : 1, { duration: 150 });
     selectedProgress.value = withTiming(isSelected ? 1 : 0, { duration: 200 });
   }, [isSelected, scale, selectedProgress]);
 
@@ -58,11 +54,8 @@ const AnimatedSportButton: React.FC<AnimatedSportButtonProps> = ({
   }));
 
   const handlePress = () => {
-    scale.value = withSpring(0.9, { damping: 10, stiffness: 200 }, () => {
-      scale.value = withSpring(isSelected ? 1 : 1.08, {
-        damping: 15,
-        stiffness: 150,
-      });
+    scale.value = withTiming(0.9, { duration: 80 }, () => {
+      scale.value = withTiming(isSelected ? 1 : 1.08, { duration: 120 });
     });
     onPress();
   };
@@ -104,7 +97,7 @@ const SportsFilterOverlay: React.FC<SportsFilterOverlayProps> = ({
   useEffect(() => {
     if (!isLoading && userSports.length > 0) {
       containerOpacity.value = withTiming(1, { duration: 300 });
-      containerTranslateY.value = withSpring(0, { damping: 15, stiffness: 100 });
+      containerTranslateY.value = withTiming(0, { duration: 200 });
     }
   }, [isLoading, userSports.length, containerOpacity, containerTranslateY]);
 
@@ -113,9 +106,9 @@ const SportsFilterOverlay: React.FC<SportsFilterOverlayProps> = ({
       const totalRows = Math.ceil(userSports.length / SPORTS_PER_ROW);
       // 57px per row + 8px gap between rows + 12px vertical padding (top+bottom 6px each)
       const expandedHeight = totalRows * 57 + (totalRows - 1) * 8 + 12;
-      containerHeight.value = withSpring(expandedHeight, { damping: 15, stiffness: 100 });
+      containerHeight.value = withTiming(expandedHeight, { duration: 200 });
     } else {
-      containerHeight.value = withSpring(57, { damping: 15, stiffness: 100 });
+      containerHeight.value = withTiming(57, { duration: 200 });
     }
   }, [isExpanded, userSports.length, containerHeight]);
 

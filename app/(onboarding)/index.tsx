@@ -9,12 +9,12 @@ import {
   FlatList,
   Image,
   ImageBackground,
-  SafeAreaView,
   StatusBar,
   Text,
   TouchableOpacity,
   View
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 // accentColor mirrors the fixed per-sport border/icon color from the Figma design.
 const SPORTS_DATA = [

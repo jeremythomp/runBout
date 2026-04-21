@@ -1,0 +1,57 @@
+appId: com.runbout.runboutapp
+---
+# Email / Password Login Flow
+# Prerequisites: A test account must exist in Firebase Auth:
+#   email: testuser@runbout.test  password: TestPass123
+
+- launchApp:
+    clearState: true
+
+- waitForAnimationToEnd
+
+# Navigate through Expo dev client launcher to connect to the Metro server
+- extendedWaitUntil:
+    visible:
+      text: "DEVELOPMENT SERVERS"
+    timeout: 10000
+- tapOn:
+    text: "runBout"
+- extendedWaitUntil:
+    visible:
+      text: "Log in|Sign up"
+    timeout: 30000
+
+- waitForAnimationToEnd
+
+# Tap "Log in" to go to the login screen (home screen button)
+- tapOn:
+    text: "Log in"
+
+- waitForAnimationToEnd
+
+# Enter email
+- tapOn:
+    text: "Email"
+- eraseText
+- inputText: "testuser@runbout.test"
+
+# Enter password
+- tapOn:
+    text: "Password"
+- eraseText
+- inputText: "TestPass123"
+
+# Submit
+- tapOn:
+    text: "Login"
+
+# Wait for navigation to complete (auth listener routes to home)
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: "Good Morning|Good Afternoon|Good Evening"
+    timeout: 10000
+
+# Assert home screen is visible by checking for greeting
+- assertVisible:
+    text: "Good Morning|Good Afternoon|Good Evening"

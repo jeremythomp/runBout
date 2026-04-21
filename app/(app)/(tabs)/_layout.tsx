@@ -1,8 +1,50 @@
 import { getUiIcon } from "@/utils/icons";
+import { useInviteStore } from "@/stores/inviteStore";
 import { useIsFacility } from "@/stores/userStore";
-import { Tabs } from "expo-router";
-import React from "react";
-import { Image } from "react-native";
+import { Tabs, usePathname } from "expo-router";
+import React, { useEffect } from "react";
+import { Image, View } from "react-native";
+
+function EventsTabIcon({
+  color,
+  size,
+}: {
+  color: string;
+  size: number;
+}): React.ReactElement {
+  const unreadInviteCount = useInviteStore((s) => s.unreadInviteCount);
+  const fetchUnreadInviteCount = useInviteStore((s) => s.fetchUnreadInviteCount);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    void fetchUnreadInviteCount();
+  }, [pathname, fetchUnreadInviteCount]);
+
+  return (
+    <View style={{ width: size, height: size, position: "relative" }}>
+      <Image
+        source={getUiIcon("events")}
+        style={{ width: size, height: size, tintColor: color }}
+        resizeMode="contain"
+      />
+      {unreadInviteCount > 0 ? (
+        <View
+          style={{
+            position: "absolute",
+            top: -2,
+            right: -2,
+            width: 9,
+            height: 9,
+            borderRadius: 5,
+            backgroundColor: "#EF4444",
+            borderWidth: 1.5,
+            borderColor: "#FFFFFF",
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
 
 export default function AppLayout() {
   const isFacility = useIsFacility();
@@ -71,11 +113,7 @@ export default function AppLayout() {
           title: "Events",
           href: isFacility ? null : undefined,
           tabBarIcon: ({ color, size }) => (
-            <Image
-              source={getUiIcon('events')}
-              style={{ width: size, height: size, tintColor: color }}
-              resizeMode="contain"
-            />
+            <EventsTabIcon color={color} size={size} />
           ),
         }}
       />

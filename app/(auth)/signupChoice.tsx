@@ -3,11 +3,11 @@ import {
     Dimensions,
     Image,
     ImageBackground,
-    SafeAreaView,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 const signupChoice = () => {
   const { width, height } = Dimensions.get("window");
@@ -17,13 +17,13 @@ const signupChoice = () => {
       style={{ width: width, height: height, flex: 1 }}
       resizeMode="cover"
     >
-      <SafeAreaView className="flex-1 items-center p-4">
-        <View className="w-full max-w-sm flex-1 items-center justify-center">
-          {/* Logo positioned in upper center area */}
+      <SafeAreaView className="flex-1 items-center p-4" style={{ alignItems: 'center' }}>
+        <View className="mt-12 w-full flex-1 items-center" style={{ alignItems: 'center' }}>
+          {/* Logo */}
           <View className="mb-8 items-center">
             <Image
               source={require("@/assets/images/Runbout__FC.png")}
-              className="h-64"
+              className="h-36"
               resizeMode="contain"
             />
           </View>
@@ -39,20 +39,20 @@ const signupChoice = () => {
           </View>
 
           {/* Selection boxes */}
-          <View className="w-full items-center space-y-4">
+          <View className="w-full gap-y-4 px-4">
             {/* Individual option */}
             <TouchableOpacity onPress={() => router.push('/signup')}>
-              <View className="flex-row items-center rounded-2xl p-4">
+              <View style={{ borderWidth: 1, borderColor: '#00B0FF', borderRadius: 16, height: 156, overflow: 'hidden' }}>
                 <Image
                   source={require("@/assets/images/individual.jpg")}
-                  className="relative rounded-xl"
+                  style={{ width: '100%', height: '100%' }}
                   resizeMode="cover"
                 />
-                <View className="absolute right-4 flex-1 pr-4">
-                  <Text className="mb-1 text-lg font-bold">
+                <View className="absolute right-4 top-0 bottom-0 justify-center">
+                  <Text className="mb-1 text-lg font-bold text-right">
                     Individual
                   </Text>
-                  <Text className="text-sm">
+                  <Text className="text-sm text-right">
                     Enthusiasts, Players,{'\n'}Athletes & Coaches
                   </Text>
                 </View>
@@ -60,26 +60,23 @@ const signupChoice = () => {
             </TouchableOpacity>
 
             {/* Facility option */}
-            <View className="w-full items-center space-y-4">
-            {/* Individual option */}
             <TouchableOpacity onPress={() => router.push('/signupFacility')}>
-              <View className="flex-row items-center rounded-2xl p-4">
+              <View style={{ borderWidth: 1, borderColor: '#3ADE53', borderRadius: 16, height: 156, overflow: 'hidden' }}>
                 <Image
                   source={require("@/assets/images/facility.jpg")}
-                  className="relative rounded-xl"
+                  style={{ width: '100%', height: '100%' }}
                   resizeMode="cover"
                 />
-                <View className="absolute right-4 flex-1 pr-4">
-                  <Text className="mb-1 text-lg font-bold">
+                <View className="absolute right-4 top-0 bottom-0 justify-center">
+                  <Text className="mb-1 text-lg font-bold text-right">
                     Sporting Facility
                   </Text>
-                  <Text className="text-sm">
+                  <Text className="text-sm text-right">
                     Gyms, Arenas,{'\n'}Fields & Centers
                   </Text>
                 </View>
               </View>
             </TouchableOpacity>
-          </View>
           </View>
 
           {/* Login link */}

@@ -1,0 +1,401 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`SportsFilterOverlay matches snapshot 1`] = `
+<View
+  className="absolute left-4 right-4 top-4 z-20"
+  style={
+    {
+      "opacity": 0,
+      "transform": [
+        {
+          "translateY": -20,
+        },
+      ],
+    }
+  }
+>
+  <View
+    className="overflow-hidden rounded-[10px] bg-white px-3"
+    style={
+      {
+        "height": 57,
+      }
+    }
+  >
+    <View
+      className="flex-row items-center justify-between"
+      style={
+        {
+          "height": 57,
+          "marginTop": 0,
+        }
+      }
+    >
+      <View
+        className="flex-1 flex-row items-center justify-around"
+      >
+        <View
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          hitSlop={
+            {
+              "bottom": 6,
+              "left": 6,
+              "right": 6,
+              "top": 6,
+            }
+          }
+          onClick={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            {
+              "opacity": 1,
+            }
+          }
+        >
+          <View
+            className="h-10 w-14 items-center justify-center rounded-3xl"
+            style={
+              {
+                "backgroundColor": "rgba(0,0,0,1)",
+                "transform": [
+                  {
+                    "scale": 1,
+                  },
+                ],
+              }
+            }
+          >
+            <Image
+              resizeMode="contain"
+              source="basketball-icon"
+              style={
+                [
+                  {
+                    "height": 22,
+                    "width": 22,
+                  },
+                  {
+                    "tintColor": "rgba(0,0,0,1)",
+                  },
+                ]
+              }
+            />
+          </View>
+        </View>
+        <View
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          hitSlop={
+            {
+              "bottom": 6,
+              "left": 6,
+              "right": 6,
+              "top": 6,
+            }
+          }
+          onClick={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            {
+              "opacity": 1,
+            }
+          }
+        >
+          <View
+            className="h-10 w-14 items-center justify-center rounded-3xl"
+            style={
+              {
+                "backgroundColor": "rgba(0,0,0,1)",
+                "transform": [
+                  {
+                    "scale": 1,
+                  },
+                ],
+              }
+            }
+          >
+            <Image
+              resizeMode="contain"
+              source="football-icon"
+              style={
+                [
+                  {
+                    "height": 22,
+                    "width": 22,
+                  },
+                  {
+                    "tintColor": "rgba(0,0,0,1)",
+                  },
+                ]
+              }
+            />
+          </View>
+        </View>
+        <View
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          hitSlop={
+            {
+              "bottom": 6,
+              "left": 6,
+              "right": 6,
+              "top": 6,
+            }
+          }
+          onClick={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            {
+              "opacity": 1,
+            }
+          }
+        >
+          <View
+            className="h-10 w-14 items-center justify-center rounded-3xl"
+            style={
+              {
+                "backgroundColor": "rgba(0,0,0,1)",
+                "transform": [
+                  {
+                    "scale": 1,
+                  },
+                ],
+              }
+            }
+          >
+            <Image
+              resizeMode="contain"
+              source="tennis-icon"
+              style={
+                [
+                  {
+                    "height": 22,
+                    "width": 22,
+                  },
+                  {
+                    "tintColor": "rgba(0,0,0,1)",
+                  },
+                ]
+              }
+            />
+          </View>
+        </View>
+        <View
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          hitSlop={
+            {
+              "bottom": 6,
+              "left": 6,
+              "right": 6,
+              "top": 6,
+            }
+          }
+          onClick={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            {
+              "opacity": 1,
+            }
+          }
+        >
+          <View
+            className="h-10 w-14 items-center justify-center rounded-3xl"
+            style={
+              {
+                "backgroundColor": "rgba(0,0,0,1)",
+                "transform": [
+                  {
+                    "scale": 1,
+                  },
+                ],
+              }
+            }
+          >
+            <Image
+              resizeMode="contain"
+              source="cricket-icon"
+              style={
+                [
+                  {
+                    "height": 22,
+                    "width": 22,
+                  },
+                  {
+                    "tintColor": "rgba(0,0,0,1)",
+                  },
+                ]
+              }
+            />
+          </View>
+        </View>
+        <View
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          hitSlop={
+            {
+              "bottom": 6,
+              "left": 6,
+              "right": 6,
+              "top": 6,
+            }
+          }
+          onClick={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            {
+              "opacity": 1,
+            }
+          }
+        >
+          <View
+            className="h-10 w-14 items-center justify-center rounded-3xl"
+            style={
+              {
+                "backgroundColor": "rgba(0,0,0,1)",
+                "transform": [
+                  {
+                    "scale": 1,
+                  },
+                ],
+              }
+            }
+          >
+            <Image
+              resizeMode="contain"
+              source="running-icon"
+              style={
+                [
+                  {
+                    "height": 22,
+                    "width": 22,
+                  },
+                  {
+                    "tintColor": "rgba(0,0,0,1)",
+                  },
+                ]
+              }
+            />
+          </View>
+        </View>
+      </View>
+    </View>
+  </View>
+</View>
+`;

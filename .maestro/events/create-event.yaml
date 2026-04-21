@@ -1,0 +1,55 @@
+appId: com.runbout.runboutapp
+---
+# Create Event Flow
+# Prerequisites: User must be logged in as an individual (not a facility).
+# Run login-email.yaml first, or set clearState: false if session persists.
+
+- launchApp:
+    clearState: false
+
+- waitForAnimationToEnd
+
+# Navigate to the Create tab (3rd tab in the bottom bar)
+- tapOn:
+    text: "Create"
+
+- waitForAnimationToEnd
+
+# Fill in event name
+- tapOn:
+    text: "Event Name"
+- inputText: "Friday Night Basketball"
+
+# Select sport type (tap the sport selector button)
+- tapOn:
+    text: "Select Sport"
+
+- waitForAnimationToEnd
+- tapOn:
+    text: "Basketball"
+
+# Set max participants (find the input by scrolling if needed)
+- scroll
+- tapOn:
+    text: "Max Participants"
+- eraseText
+- inputText: "10"
+
+# Set visibility to Public
+- tapOn:
+    text: "Public"
+
+# Submit the form
+- scroll
+- tapOn:
+    text: "Add Event"
+
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: "Event Created|Friday Night Basketball"
+    timeout: 15000
+
+# Assert event created confirmation screen appears
+- assertVisible:
+    text: "Event Created|Friday Night Basketball"

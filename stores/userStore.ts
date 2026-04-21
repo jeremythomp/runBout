@@ -1,5 +1,11 @@
 import { getAuth } from '@react-native-firebase/auth';
 import { collection, doc, getDoc, getDocs, getFirestore, limit, query, updateDoc } from '@react-native-firebase/firestore';
+import { AmenityItem, normalizeAmenities } from '@/services/FacilityService';
+import {
+  normalizeNotificationPreferences,
+  type NotificationPreferences,
+} from '@/utils/notificationPreferences';
+import { normalizeOpeningHours, OpeningHours } from '@/utils/openingHours';
 import { create } from 'zustand';
 
 /**
@@ -63,11 +69,12 @@ export interface User {
   phone?: string;
   businessRegistrationNumber?: string;
   description?: string;
-  openingHours?: any;
-  amenities?: string[];
+  openingHours?: OpeningHours;
+  amenities?: AmenityItem[];
   equipment?: any[];
   facilityFeatures?: any[];
   admins?: { firstName: string; lastName: string; email: string }[];
+  notificationPreferences?: NotificationPreferences;
 }
 
 interface UserState {
@@ -110,6 +117,10 @@ interface UserActions {
   
   // Update current user's sports interests
   updateCurrentUserSports: (selectedSports: string[]) => Promise<void>;
+
+  updateNotificationPreferences: (
+    partial: Partial<NotificationPreferences>
+  ) => Promise<void>;
   
   // Search users by name, email, or other criteria
   searchUsers: (searchTerm: string) => Promise<void>;
@@ -277,11 +288,14 @@ export const useUserStore = create<UserStore>((set, get) => ({
             phone: data.phone || '',
             businessRegistrationNumber: data.businessRegistrationNumber || '',
             description: data.description || '',
-            openingHours: data.openingHours || {},
-            amenities: data.amenities || [],
+            openingHours: normalizeOpeningHours(data.openingHours),
+            amenities: normalizeAmenities(data.amenities),
             equipment: data.equipment || [],
             facilityFeatures: data.facilityFeatures || [],
             admins: data.admins || [],
+            notificationPreferences: normalizeNotificationPreferences(
+              data.notificationPreferences
+            ),
           };
           
           set({ 
@@ -341,6 +355,42 @@ export const useUserStore = create<UserStore>((set, get) => ({
 
     } catch (error) {
       console.error("Error updating current user sports:", error);
+      throw error;
+    }
+  },
+
+  updateNotificationPreferences: async (partial) => {
+    try {
+      const auth = getAuth();
+      const firebaseUser = auth.currentUser;
+      if (!firebaseUser) {
+        throw new Error("No authenticated user found");
+      }
+
+      const prev = normalizeNotificationPreferences(
+        get().currentUser?.notificationPreferences
+      );
+      const next: NotificationPreferences = { ...prev, ...partial };
+
+      const db = getFirestore();
+      const userDocRef = doc(db, "users", firebaseUser.uid);
+
+      await updateDoc(userDocRef, {
+        notificationPreferences: next,
+        updatedAt: new Date(),
+      });
+
+      set((state) => ({
+        currentUser: state.currentUser
+          ? {
+              ...state.currentUser,
+              notificationPreferences: next,
+              updatedAt: new Date(),
+            }
+          : null,
+      }));
+    } catch (error) {
+      console.error("Error updating notification preferences:", error);
       throw error;
     }
   },

@@ -22,6 +22,24 @@ export default function AppLayout(): ReactElement {
       <Stack.Screen name="profile" />
       <Stack.Screen name="profileEdit" />
       <Stack.Screen name="notifications" />
+      <Stack.Screen
+        name="invites"
+        options={{
+          animation: "slide_from_right",
+        }}
+      />
+      <Stack.Screen
+        name="event/[id]"
+        options={{
+          animation: 'slide_from_right',
+        }}
+      />
+      <Stack.Screen
+        name="facility/[id]"
+        options={{
+          animation: 'slide_from_right',
+        }}
+      />
       <Stack.Screen 
         name="eventCreated" 
         options={{

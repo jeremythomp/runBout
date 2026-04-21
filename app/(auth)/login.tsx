@@ -5,6 +5,7 @@ import ForgotPasswordModal from "@/components/ForgotPasswordModal";
 import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
 import { LoginFormData, loginSchema } from "@/schemas/auth";
 import { getSocialIcon, getUiIcon } from "@/utils/icons";
+import { DEFAULT_NOTIFICATION_PREFERENCES } from "@/utils/notificationPreferences";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getAuth, GoogleAuthProvider, signInWithCredential, signInWithEmailAndPassword } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
@@ -20,13 +21,13 @@ import {
     Keyboard,
     KeyboardAvoidingView,
     Platform,
-    SafeAreaView,
     Text,
     TextInput,
     TouchableOpacity,
     TouchableWithoutFeedback,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 
 const Page = () => {
@@ -230,6 +231,7 @@ const Page = () => {
             selectedSports: [],
             friends: [],
             signUpMethod: 'google',
+            notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
           });
@@ -289,13 +291,13 @@ const Page = () => {
       resizeMode="cover"
     >
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-      <SafeAreaView className="mt-16 flex-1 items-center justify-start p-4">
+      <SafeAreaView className="mt-16 flex-1 items-center justify-start p-4" style={{ alignItems: 'center' }}>
         <Image
           source={require("@/assets/images/Runbout_partial.png")}
-          className="-mt-2 w-24"
+          className="-mt-2 w-24 self-center"
           resizeMode="contain"
         />
-        <View className="mb-12 w-[70%] text-center">
+        <View className="mb-12 w-full px-4">
           <Text className="mb-5 text-center text-5xl font-semibold">
             Sign in to your Account
           </Text>
@@ -303,7 +305,7 @@ const Page = () => {
             Enter your email and password to log in
           </Text>
         </View>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="w-[80%]">
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="w-[80%] self-center">
           <Controller
             control={control}
             name="email"

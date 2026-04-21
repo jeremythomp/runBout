@@ -8,7 +8,7 @@ export const SPORTS_ICONS = {
   hockey: require("@/assets/images/icons/sports/Runbout_Icons__hockey.png"),
   hiking: require("@/assets/images/icons/sports/Runbout_Icons__hiking.png"),
   "circuit-training": require("@/assets/images/icons/sports/Runbout_Icons__Circuit.png"),
-  "road-tennis": require("@/assets/images/icons/sports/Runbout_Icons__Road Tennis.png"),
+  "road-tennis": require("@/assets/images/icons/sports/Runbout_Icons__Road_Tennis.png"),
   pickleball: require("@/assets/images/icons/sports/Runbout_Icons__Pickleball.png"),
   running: require("@/assets/images/icons/sports/Runbout_Icons__Running.png"),
   skating: require("@/assets/images/icons/sports/Runbout_Icons__Skating.png"),
@@ -23,7 +23,7 @@ export const SPORTS_MARKER_ICONS = {
   hockey: require("@/assets/images/icons/sports/Markers/Runbout_Icons__hockey_Marker.png"),
   hiking: require("@/assets/images/icons/sports/Markers/Runbout_Icons__Hiking_Marker.png"),
   "circuit-training": require("@/assets/images/icons/sports/Markers/Runbout_Icons__Circuit_Marker.png"),
-  "road-tennis": require("@/assets/images/icons/sports/Markers/Runbout_Icons__Road Tennis_Marker.png"),
+  "road-tennis": require("@/assets/images/icons/sports/Markers/Runbout_Icons__Road_Tennis_Marker.png"),
   pickleball: require("@/assets/images/icons/sports/Markers/Runbout_Icons__Pickleball_Marker.png"),
   running: require("@/assets/images/icons/sports/Markers/Runbout_Icons__Running_Marker.png"),
   skating: require("@/assets/images/icons/sports/Markers/Runbout_Icons__Skating_Marker.png"),
@@ -35,7 +35,7 @@ export const UI_ICONS = {
   // Navigation icons
   home: require("@/assets/images/icons/sports/Runbout_Icons__Home.png"),
   mapView: require("@/assets/images/icons/sports/Runbout_Icons__MapView.png"),
-  create: require("@/assets/images/icons/sports/Runbout_Icons__Create .png"),
+  create: require("@/assets/images/icons/sports/Runbout_Icons__Create.png"),
   events: require("@/assets/images/icons/sports/Runbout_Icons__Events.png"),
   settings: require("@/assets/images/icons/sports/Runbout_Icons__Settings.png"),
   

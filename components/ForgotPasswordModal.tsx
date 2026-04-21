@@ -13,7 +13,6 @@ import {
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 
@@ -41,8 +40,8 @@ const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
       setEmail(initialEmail);
       setError(null);
       setSuccess(false);
-      scale.value = withSpring(1, { damping: 15, stiffness: 150 });
-      opacity.value = withTiming(1, { duration: 200 });
+      scale.value = withTiming(1, { duration: 150 });
+      opacity.value = withTiming(1, { duration: 150 });
     } else {
       scale.value = withTiming(0.8, { duration: 150 });
       opacity.value = withTiming(0, { duration: 150 });

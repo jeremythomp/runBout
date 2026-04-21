@@ -5,11 +5,14 @@ import {
     Dimensions,
     Image,
     ImageBackground,
-    SafeAreaView,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 const Page = () => {
   const { width, height } = Dimensions.get("window");
@@ -19,23 +22,34 @@ const Page = () => {
       style={{ width: width, height: height, flex: 1 }}
       resizeMode="cover"
     >
-      <SafeAreaView className="m-4 mt-16 flex-1 items-center justify-start p-4">
-        <TouchableOpacity className="self-start" onPressOut={()=> router.back()}>
-          <AntDesign name="arrowleft" size={24} color="black" />          
-        </TouchableOpacity>
-        <Image
-          source={require("@/assets/images/Runbout_partial.png")}
-          className="-mt-2 w-24"
-          resizeMode="contain"
-        />
-        <View className="mb-12 w-[65%] text-center">
-          <Text className="mb-5 text-center text-5xl font-semibold">
-            Sign up to Run Bout
-          </Text>
-        </View>
-        <View className="w-[80%] flex-1">
-            <SignupForm />
-        </View>
+      <SafeAreaView style={{ flex: 1 }}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={{ flex: 1 }}
+        >
+          <ScrollView
+            contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 24, paddingBottom: 40 }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            <TouchableOpacity className="self-start mt-4" onPress={() => router.back()}>
+              <AntDesign name="left" size={24} color="black" />
+            </TouchableOpacity>
+            <Image
+              source={require("@/assets/images/Runbout_partial.png")}
+              className="mt-4 w-24 self-center"
+              resizeMode="contain"
+            />
+            <View className="mb-8 w-full px-4">
+              <Text className="mb-5 text-center text-5xl font-semibold">
+                Sign up to Run Bout
+              </Text>
+            </View>
+            <View style={{ width: '100%' }}>
+              <SignupForm />
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </ImageBackground>
   );

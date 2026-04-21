@@ -194,10 +194,6 @@ export default function MapScreen() {
           facilities={facilities}
           facilitiesLoading={facilitiesLoading}
           activeTab={activeTab}
-          onJoinedOrLeft={() => {
-            void loadCommunityEvents(true);
-            void loadUserCreatedEvents(true);
-          }}
         />
       </View>
     </SafeAreaView>

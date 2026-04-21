@@ -23,17 +23,15 @@ import { getAuth } from "@react-native-firebase/auth";
 import { doc, updateDoc, getFirestore } from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 import { useUserStore } from "@/stores/userStore";
+import { AmenityItem, normalizeAmenities } from "@/services/FacilityService";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 interface AmenitiesEditModalProps {
   visible: boolean;
   onClose: () => void;
-  initialData?: string[];
+  initialData?: Array<string | { name: string; added?: boolean; isAvailable?: boolean }>;
 }
-
-const normalizeAmenity = (a: any): string =>
-  typeof a === 'string' ? a : a?.name ?? '';
 
 export default function AmenitiesEditModal({
   visible,
@@ -42,7 +40,7 @@ export default function AmenitiesEditModal({
 }: AmenitiesEditModalProps) {
   const [loading, setLoading] = useState(false);
   const [internalVisible, setInternalVisible] = useState(false);
-  const [amenities, setAmenities] = useState<string[]>(initialData.map(normalizeAmenity));
+  const [amenities, setAmenities] = useState<AmenityItem[]>(normalizeAmenities(initialData));
   const [newAmenity, setNewAmenity] = useState("");
   
   const loadCurrentUser = useUserStore(state => state.loadCurrentUser);
@@ -70,7 +68,7 @@ export default function AmenitiesEditModal({
 
   useEffect(() => {
     if (visible) {
-      setAmenities(initialData.map(normalizeAmenity));
+      setAmenities(normalizeAmenities(initialData));
       setNewAmenity("");
     }
   }, [visible, initialData]);
@@ -86,7 +84,7 @@ export default function AmenitiesEditModal({
 
   const handleAddAmenity = () => {
     if (newAmenity.trim()) {
-      setAmenities([...amenities, newAmenity.trim()]);
+      setAmenities([...amenities, { name: newAmenity.trim(), added: true }]);
       setNewAmenity("");
     }
   };
@@ -215,7 +213,7 @@ export default function AmenitiesEditModal({
                       className="flex-row items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-4 py-3"
                     >
                       <Text className="flex-1 text-base text-gray-800">
-                        {normalizeAmenity(amenity)}
+                        {amenity.name}
                       </Text>
                       <TouchableOpacity
                         onPress={() => handleRemoveAmenity(index)}

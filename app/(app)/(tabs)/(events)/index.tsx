@@ -1,13 +1,13 @@
 import AnimatedTabBar from "@/components/AnimatedTabBar";
 import EventCardMain from "@/components/EventCardMain";
-import EventDetailsModal from "@/components/EventDetailsModal";
 import Header from "@/components/Header";
-import { Event, getCommunityEventsBySports, getEventById } from "@/services/EventService";
-import { useEventStore, useLoadCommunityEvents, useLoadUserCreatedEvents } from "@/stores/eventStore";
+import { Event, getCommunityEventsBySports } from "@/services/EventService";
+import { useEventStore, useLoadUserCreatedEvents } from "@/stores/eventStore";
+import { useInviteStore } from "@/stores/inviteStore";
 import { useUserStore } from "@/stores/userStore";
-import { getAuth } from "@react-native-firebase/auth";
+import { useFocusEffect } from "@react-navigation/native";
 import { router } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Image,
@@ -19,25 +19,98 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+/** Left rail matches home “Events to Join” (solid accent bar + gray connector). */
+function TimelineEventList({
+  events,
+  onPress,
+}: {
+  events: Event[];
+  onPress: (event: Event) => void;
+}) {
+  return (
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingBottom: 20 }}
+    >
+      <View>
+        {events.map((event, index) => {
+          const accentColor = index % 2 === 0 ? "#00B0FF" : "#3ADE53";
+          const isLast = index === events.length - 1;
+          const barHeight = 108;
+          const connectorHeight = isLast ? 0 : 12;
+          return (
+            <View
+              key={event.id}
+              style={{
+                flexDirection: "row",
+                marginBottom: isLast ? 0 : connectorHeight,
+              }}
+            >
+              <View
+                style={{
+                  width: 14,
+                  marginRight: 8,
+                  alignItems: "center",
+                }}
+              >
+                <View
+                  style={{
+                    width: 4,
+                    height: barHeight,
+                    backgroundColor: accentColor,
+                    borderRadius: 2,
+                  }}
+                />
+                {!isLast && (
+                  <View
+                    style={{
+                      width: 2,
+                      height: connectorHeight,
+                      backgroundColor: "#D0D0D0",
+                    }}
+                  />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <EventCardMain
+                  event={event}
+                  size="long"
+                  borderColor={accentColor}
+                  iconColor={accentColor}
+                  showSpacesLeft={true}
+                  onPress={onPress}
+                />
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}
+
 const Events = () => {
   const [search, setSearch] = useState("");
   const [currentIndex, setCurrentIndex] = useState(0);
   const [activeTab, setActiveTab] = useState<"upcoming" | "past">("upcoming");
   const [communityEvents, setCommunityEvents] = useState<any[]>([]);
-  type SelectedEvent = Event & { isUserEvent?: boolean };
-  const [selectedEvent, setSelectedEvent] = useState<SelectedEvent | null>(null);
-  const selectedEventRef = useRef<SelectedEvent | null>(null);
-  selectedEventRef.current = selectedEvent;
-  const [modalVisible, setModalVisible] = useState(false);
   
   const createdEvents = useEventStore((state) => state.userCreatedEvents || []);
   const loadUserCreatedEvents = useLoadUserCreatedEvents();
-  const loadCommunityEventsFromStore = useLoadCommunityEvents();
   
   // Get current user and sports interests from store
   const currentUser = useUserStore((state) => state.currentUser);
   const loadCurrentUser = useUserStore((state) => state.loadCurrentUser);
   const userSports = useMemo(() => currentUser?.selectedSports || [], [currentUser?.selectedSports]);
+
+  const unreadInviteCount = useInviteStore((s) => s.unreadInviteCount);
+  const fetchUnreadInviteCount = useInviteStore((s) => s.fetchUnreadInviteCount);
+
+  useFocusEffect(
+    useCallback(() => {
+      void fetchUnreadInviteCount();
+    }, [fetchUnreadInviteCount])
+  );
 
   // Load user created events and current user data when component mounts
   useEffect(() => {
@@ -73,15 +146,6 @@ const Events = () => {
 
     loadCommunityEvents();
   }, [userSports]);
-
-  // Calculate timeline height based on number of events
-  const getTimelineHeight = (eventCount: number) => {
-    if (eventCount === 0) return 0;
-    const cardHeight = 108; // Height of each event card
-    const cardGap = 16; // Gap between cards
-    const totalCardHeight = cardHeight + cardGap;
-    return (eventCount - 1) * totalCardHeight + cardHeight + 54; // Add padding
-  };
 
   // Combine user events and community events, removing duplicates
   const allEvents = useMemo(() => {
@@ -131,44 +195,10 @@ const Events = () => {
     []
   );
 
-  // Handle event card press (isUserEvent: created by user vs community discovery)
-  const handleEventPress = useCallback(
-    (event: Event, meta?: { isUserEvent?: boolean }) => {
-      setSelectedEvent({ ...event, isUserEvent: meta?.isUserEvent });
-      setModalVisible(true);
-    },
-    []
-  );
-
-  // Handle modal close
-  const handleModalClose = useCallback(() => {
-    setModalVisible(false);
-    setSelectedEvent(null);
+  // Handle event card press — navigate to the full event detail screen.
+  const handleEventPress = useCallback((event: Event) => {
+    router.push({ pathname: "/(app)/event/[id]", params: { id: event.id } });
   }, []);
-
-  const handleJoinedOrLeft = useCallback(async () => {
-    await loadUserCreatedEvents(true);
-    await loadCommunityEventsFromStore(true);
-    if (userSports.length > 0) {
-      try {
-        const community = await getCommunityEventsBySports(userSports);
-        setCommunityEvents(community);
-      } catch (e) {
-        console.error("Error refreshing community events:", e);
-      }
-    }
-    const prev = selectedEventRef.current;
-    if (prev?.id) {
-      try {
-        const fresh = await getEventById(prev.id);
-        if (fresh) {
-          setSelectedEvent({ ...fresh, isUserEvent: prev.isUserEvent });
-        }
-      } catch (e) {
-        console.error("Error refreshing event:", e);
-      }
-    }
-  }, [loadUserCreatedEvents, loadCommunityEventsFromStore, userSports]);
 
   return (
     <SafeAreaView className="relative mx-8 flex-1">
@@ -193,12 +223,14 @@ const Events = () => {
           />
         </TouchableOpacity>
       </View>
-      <View className="mt-6 flex-row items-center justify-between gap-x-4">
-        <View className="w-1/2 rounded-xl bg-white p-4">
-          <Text className="text-xl font-bold">Host{"\n"}an Event</Text>
-          <Text className="my-2 leading-tight">
-            Plan it. Invite friends. Make it happen!
-          </Text>
+      <View className="mt-6 flex-row items-stretch justify-between gap-x-4">
+        <View className="min-w-0 flex-1 flex-col justify-between rounded-xl bg-white p-4">
+          <View>
+            <Text className="text-xl font-bold">Host{"\n"}an Event</Text>
+            <Text className="my-2 leading-tight">
+              Plan it. Invite friends. Make it happen!
+            </Text>
+          </View>
           <TouchableOpacity
             className="center rounded-xl bg-[#53E8F9] p-2"
             onPress={() => router.push("/(app)/(tabs)/(create)")}
@@ -207,14 +239,27 @@ const Events = () => {
           </TouchableOpacity>
         </View>
 
-        <View className="w-1/2 rounded-xl bg-white p-4">
-          <Text className="text-xl font-bold">
-            You&apos;ve{"\n"}Got Invites
-          </Text>
-          <Text className="my-2 leading-tight">
-            Check your invites and RSVP now
-          </Text>
-          <TouchableOpacity className="center rounded-xl bg-[##51F582] p-2">
+        <View className="min-w-0 flex-1 flex-col justify-between rounded-xl bg-white p-4">
+          <View>
+            <Text className="text-xl font-bold">
+              {unreadInviteCount > 0 ? (
+                <>
+                  You&apos;ve{"\n"}Got Invites
+                </>
+              ) : (
+                "Invites"
+              )}
+            </Text>
+            <Text className="my-2 leading-tight">
+              {unreadInviteCount > 0
+                ? `You've got ${unreadInviteCount} new invite${unreadInviteCount === 1 ? "" : "s"}. RSVP before they fill up.`
+                : "No new invites right now"}
+            </Text>
+          </View>
+          <TouchableOpacity
+            className="center rounded-xl bg-[#51F582] p-2"
+            onPress={() => router.push("/(app)/invites")}
+          >
             <Text className="text-center font-bold">View Invites</Text>
           </TouchableOpacity>
         </View>
@@ -246,7 +291,7 @@ const Events = () => {
                 event={item} 
                 size="small" 
                 index={index} 
-                onPress={(e) => handleEventPress(e, { isUserEvent: true })}
+                onPress={handleEventPress}
               />
             </View>
           )}
@@ -293,48 +338,7 @@ const Events = () => {
         {activeTab === "upcoming" ? (
           <View>
             {upcomingEvents.length > 0 ? (
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: 20 }}
-              >
-                <View className="flex-row">
-                  {/* Timeline line with markers */}
-                  <View className="mr-4 w-6 items-center">
-                    <View className="w-0.5 bg-blue-400" style={{ height: getTimelineHeight(upcomingEvents.length) }} />
-                    {upcomingEvents.map((_, index) => (
-                      <View
-                        key={index}
-                        className="absolute h-3 w-3 rounded-full border-2 bg-gray-200"
-                        style={{
-                          top: index * 124 + 54, // Center marker: 108 (card height) / 2 = 54, plus accumulated height from previous cards
-                          left: 5.5, // Center the marker on the timeline
-                          borderColor: index % 2 === 0 ? "#00B0FF" : "#3ADE53", // Match card border color
-                          backgroundColor: index % 2 === 0 ? "#00B0FF" : "#3ADE53", // Match card border color
-                        }}
-                      />
-                    ))}
-                  </View>
-                  
-                  {/* Events list */}
-                  <View className="flex-1">
-                    {upcomingEvents.map((item, index) => (
-                      <View key={item.id} style={{ marginBottom: index < upcomingEvents.length - 1 ? 16 : 0 }}>
-                        <EventCardMain 
-                          event={item} 
-                          size="long"
-                          onPress={(e) =>
-                            handleEventPress(e, {
-                              isUserEvent: Boolean((item as { isUserEvent?: boolean }).isUserEvent),
-                            })
-                          }
-                          borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                          iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                        />
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              </ScrollView>
+              <TimelineEventList events={upcomingEvents} onPress={handleEventPress} />
             ) : (
               <Text className="text-gray-500">
                 No upcoming events in the next month.
@@ -344,48 +348,7 @@ const Events = () => {
         ) : (
           <View>
             {pastEvents.length > 0 ? (
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: 20 }}
-              >
-                <View className="flex-row">
-                  {/* Timeline line with markers */}
-                  <View className="mr-4 w-6 items-center">
-                    <View className="w-0.5 bg-blue-400" style={{ height: getTimelineHeight(pastEvents.length) }} />
-                    {pastEvents.map((_, index) => (
-                      <View
-                        key={index}
-                        className="absolute h-3 w-3 rounded-full border-2 bg-gray-200"
-                        style={{
-                          top: index * 124 + 54, // Center marker: 108 (card height) / 2 = 54, plus accumulated height from previous cards
-                          right: 5.5, // Center the marker on the timeline
-                          borderColor: index % 2 === 0 ? "#00B0FF" : "#3ADE53", // Match card border color
-                          backgroundColor: index % 2 === 0 ? "#00B0FF" : "#3ADE53", // Match card border color
-                        }}
-                      />
-                    ))}
-                  </View>
-                  
-                  {/* Events list */}
-                  <View className="flex-1">
-                    {pastEvents.map((item, index) => (
-                      <View key={item.id} style={{ marginBottom: index < pastEvents.length - 1 ? 16 : 0 }}>
-                        <EventCardMain 
-                          event={item} 
-                          size="long"
-                          onPress={(e) =>
-                            handleEventPress(e, {
-                              isUserEvent: Boolean((item as { isUserEvent?: boolean }).isUserEvent),
-                            })
-                          }
-                          borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                          iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                        />
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              </ScrollView>
+              <TimelineEventList events={pastEvents} onPress={handleEventPress} />
             ) : (
               <Text className="text-gray-500">No past events to display.</Text>
             )}
@@ -393,19 +356,6 @@ const Events = () => {
         )}
       </View>
 
-      {/* Event Details Modal */}
-      <EventDetailsModal
-        visible={modalVisible}
-        event={selectedEvent}
-        onClose={handleModalClose}
-        isPastEvent={activeTab === "past"}
-        showJoinLeaveActions={Boolean(
-          activeTab === "upcoming" &&
-            selectedEvent &&
-            selectedEvent.createdByUserId !== getAuth().currentUser?.uid
-        )}
-        onJoinedOrLeft={handleJoinedOrLeft}
-      />
     </SafeAreaView>
   );
 };

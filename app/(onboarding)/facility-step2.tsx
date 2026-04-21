@@ -12,7 +12,6 @@ import {
   ImageBackground,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   Text,
@@ -20,6 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 const FacilityOnboardingStep2 = () => {
   const [loading, setLoading] = useState(false);
@@ -93,7 +93,9 @@ const FacilityOnboardingStep2 = () => {
         const db = getFirestore();
         await updateDoc(doc(db, "users", user.uid), {
           facilityFeatures: data.facilityFeatures.filter((f: any) => f.quantity > 0 && f.name.trim() !== ""),
-          amenities: data.amenities.filter((a: any) => a.name.trim() !== "").map((a: any) => a.name),
+          amenities: data.amenities
+            .filter((a: any) => a.name.trim() !== "")
+            .map((a: any) => ({ name: a.name.trim(), added: !!a.added })),
           equipment: data.equipment.filter((e: any) => e.quantity > 0 && e.name.trim() !== ""),
           onboardingCompleted: true,
           onboardingStep: 2,
@@ -135,7 +137,7 @@ const FacilityOnboardingStep2 = () => {
               onPress={() => router.back()}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <AntDesign name="arrowleft" size={15} color="white" />
+              <AntDesign name="arrow-left" size={15} color="white" />
             </TouchableOpacity>
           </View>
 

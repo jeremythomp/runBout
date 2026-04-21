@@ -1,0 +1,40 @@
+appId: com.runbout.runboutapp
+---
+# Facility Role Tab Visibility Flow
+# Verifies that facility users see Home, Create, and Settings tabs
+# but NOT the Map or Events tabs (which are hidden for facility accounts).
+# Prerequisites: Logged in as a facility user with onboarding complete.
+
+- launchApp:
+    clearState: false
+
+- waitForAnimationToEnd
+
+# Verify we're on home screen (facility home)
+- assertVisible:
+    text: "Booking Requests|Events|Upcoming"
+
+# Verify Map tab is NOT visible
+- assertNotVisible:
+    text: "Map"
+
+# Verify Events tab is NOT visible in the tab bar
+# (The Events tab shows up for individuals but not facilities)
+- assertNotVisible:
+    id: "events-tab"
+
+# Create tab should be visible
+- tapOn:
+    text: "Create"
+
+- waitForAnimationToEnd
+- assertVisible:
+    text: "Event Name|Add Event"
+
+# Settings tab should be visible
+- tapOn:
+    text: "Settings"
+
+- waitForAnimationToEnd
+- assertVisible:
+    text: "Settings|Account"

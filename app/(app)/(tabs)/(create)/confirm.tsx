@@ -1,9 +1,9 @@
 import { CreateEventFormData } from "@/schemas/event";
-import { Facility } from "@/services/FacilityService";
+import { Facility, normalizeAmenities } from "@/services/FacilityService";
 import { createBookingRequest } from "@/services/RequestService";
 import { useCreateEvent, useCreateEventError, useIsCreatingEvent } from "@/stores/eventStore";
 import { SPORTS_ICONS } from "@/utils/icons";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { getAuth } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import { router, useLocalSearchParams } from "expo-router";
@@ -36,15 +36,25 @@ const SPORTS_LIST = [
   { id: "volleyball", name: "Volleyball" },
 ];
 
+type PricedItem = string | { name: string; price?: number };
+
 type EventDataWithFacility = CreateEventFormData & {
   facilityOptions?: {
     facilityId?: string;
-    fieldType?: string;
-    amenities?: string[];
-    equipment?: { name: string; quantity: number }[];
+    fieldType?: PricedItem;
+    amenities?: PricedItem[];
+    equipment?: { name: string; quantity: number; price?: number }[];
     otherNotes?: string;
   };
 };
+
+const getName = (x: PricedItem): string =>
+  typeof x === "string" ? x : x.name;
+
+const getPrice = (x: PricedItem | undefined): number | undefined =>
+  typeof x === "object" && x !== null && typeof x.price === "number"
+    ? x.price
+    : undefined;
 
 const ConfirmEventCreation = () => {
   const { eventData } = useLocalSearchParams();
@@ -85,7 +95,7 @@ const ConfirmEventCreation = () => {
                 phone: fd.phone || "",
                 description: fd.description,
                 facilityFeatures: fd.facilityFeatures,
-                amenities: fd.amenities,
+                amenities: normalizeAmenities(fd.amenities),
                 equipment: fd.equipment,
                 openingHours: fd.openingHours,
                 primaryContact: fd.primaryContact,
@@ -108,6 +118,18 @@ const ConfirmEventCreation = () => {
 
   const selectedSport = SPORTS_LIST.find((sport) => sport.id === data.type);
   const hasFacilityBooking = !!(data.facilityOptions?.facilityId && facility);
+
+  const total =
+    (getPrice(data.facilityOptions?.fieldType) ?? 0) +
+    (data.facilityOptions?.amenities ?? []).reduce(
+      (s, a) => s + (getPrice(a) ?? 0),
+      0
+    ) +
+    (data.facilityOptions?.equipment ?? []).reduce(
+      (s, e) =>
+        s + (typeof e.price === "number" ? e.price * e.quantity : 0),
+      0
+    );
 
   const formatDateTime = (date: Date) => {
     const dateObj = new Date(date);
@@ -272,8 +294,8 @@ const ConfirmEventCreation = () => {
             {/* Title */}
             <Text
               style={{
-                fontSize: 24,
-                fontWeight: "700",
+                fontSize: 28,
+                fontWeight: "800",
                 color: "#000000",
                 fontFamily: "Inter",
                 marginBottom: hasFacilityBooking ? 16 : 8,
@@ -293,7 +315,7 @@ const ConfirmEventCreation = () => {
                     gap: 8,
                   }}
                 >
-                  <Ionicons name="business" size={16} color="#00B0FF" />
+                  <MaterialCommunityIcons name="stadium" size={18} color="#00B0FF" />
                   <Text
                     style={{
                       fontSize: 16,
@@ -325,12 +347,11 @@ const ConfirmEventCreation = () => {
                   <View
                     style={{
                       backgroundColor: "#EBEFF2",
-                      borderRadius: 10,
+                      borderRadius: 12,
                       borderWidth: 1,
                       borderColor: "#9D9D9D",
                       paddingHorizontal: 18,
-                      height: 34,
-                      justifyContent: "center",
+                      paddingVertical: 12,
                       marginBottom: 13,
                     }}
                   >
@@ -338,18 +359,18 @@ const ConfirmEventCreation = () => {
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
-                        justifyContent: "space-between",
                       }}
                     >
                       <Text
                         style={{
-                          fontSize: 14,
+                          fontSize: 15,
                           fontWeight: "400",
                           color: "#000000",
                           fontFamily: "Inter",
+                          flex: 1,
                         }}
                       >
-                        {data.facilityOptions.fieldType}
+                        {getName(data.facilityOptions.fieldType)}
                       </Text>
                       <Text
                         style={{
@@ -357,9 +378,26 @@ const ConfirmEventCreation = () => {
                           fontWeight: "400",
                           color: "#969696",
                           fontFamily: "Inter",
+                          width: 28,
+                          textAlign: "right",
+                          marginRight: 12,
                         }}
                       >
                         x1
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 15,
+                          fontWeight: "600",
+                          color: "#000000",
+                          fontFamily: "Inter",
+                          width: 52,
+                          textAlign: "right",
+                        }}
+                      >
+                        {getPrice(data.facilityOptions.fieldType) !== undefined
+                          ? `$${getPrice(data.facilityOptions.fieldType)}`
+                          : "—"}
                       </Text>
                     </View>
                   </View>
@@ -371,55 +409,61 @@ const ConfirmEventCreation = () => {
                     <View
                       style={{
                         backgroundColor: "#EBEFF2",
-                        borderRadius: 10,
+                        borderRadius: 12,
                         borderWidth: 1,
                         borderColor: "#969696",
-                        paddingHorizontal: 19,
+                        paddingHorizontal: 18,
                         paddingVertical: 4,
                         marginBottom: 13,
                       }}
                     >
                       {data.facilityOptions.amenities.map((amenity, index) => (
-                        <View key={index}>
-                          <View
+                        <View
+                          key={index}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            paddingVertical: 12,
+                          }}
+                        >
+                          <Text
                             style={{
-                              flexDirection: "row",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              paddingVertical: 12,
+                              fontSize: 15,
+                              fontWeight: "400",
+                              color: "#000000",
+                              fontFamily: "Inter",
+                              flex: 1,
                             }}
                           >
-                            <Text
-                              style={{
-                                fontSize: 14,
-                                fontWeight: "400",
-                                color: "#000000",
-                                fontFamily: "Inter",
-                                flex: 1,
-                              }}
-                            >
-                              {typeof amenity === 'string' ? amenity : (amenity as any)?.name ?? ''}
-                            </Text>
-                            <Text
-                              style={{
-                                fontSize: 10,
-                                fontWeight: "400",
-                                color: "#969696",
-                                fontFamily: "Inter",
-                              }}
-                            >
-                              x1
-                            </Text>
-                          </View>
-                          {index <
-                            data.facilityOptions!.amenities!.length - 1 && (
-                            <View
-                              style={{
-                                height: 1,
-                                backgroundColor: "#C8CDD0",
-                              }}
-                            />
-                          )}
+                            {getName(amenity)}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 10,
+                              fontWeight: "400",
+                              color: "#969696",
+                              fontFamily: "Inter",
+                              width: 28,
+                              textAlign: "right",
+                              marginRight: 12,
+                            }}
+                          >
+                            x1
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 15,
+                              fontWeight: "600",
+                              color: "#000000",
+                              fontFamily: "Inter",
+                              width: 52,
+                              textAlign: "right",
+                            }}
+                          >
+                            {getPrice(amenity) !== undefined
+                              ? `$${getPrice(amenity)}`
+                              : "—"}
+                          </Text>
                         </View>
                       ))}
                     </View>
@@ -431,55 +475,61 @@ const ConfirmEventCreation = () => {
                     <View
                       style={{
                         backgroundColor: "#EBEFF2",
-                        borderRadius: 10,
+                        borderRadius: 12,
                         borderWidth: 1,
                         borderColor: "#969696",
-                        paddingHorizontal: 19,
+                        paddingHorizontal: 18,
                         paddingVertical: 4,
                         marginBottom: 13,
                       }}
                     >
                       {data.facilityOptions.equipment.map((item, index) => (
-                        <View key={index}>
-                          <View
+                        <View
+                          key={index}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            paddingVertical: 12,
+                          }}
+                        >
+                          <Text
                             style={{
-                              flexDirection: "row",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              paddingVertical: 12,
+                              fontSize: 15,
+                              fontWeight: "400",
+                              color: "#000000",
+                              fontFamily: "Inter",
+                              flex: 1,
                             }}
                           >
-                            <Text
-                              style={{
-                                fontSize: 14,
-                                fontWeight: "400",
-                                color: "#000000",
-                                fontFamily: "Inter",
-                                flex: 1,
-                              }}
-                            >
-                              {item.name}
-                            </Text>
-                            <Text
-                              style={{
-                                fontSize: 10,
-                                fontWeight: "400",
-                                color: "#969696",
-                                fontFamily: "Inter",
-                              }}
-                            >
-                              x{item.quantity}
-                            </Text>
-                          </View>
-                          {index <
-                            data.facilityOptions!.equipment!.length - 1 && (
-                            <View
-                              style={{
-                                height: 1,
-                                backgroundColor: "#C8CDD0",
-                              }}
-                            />
-                          )}
+                            {item.name}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 10,
+                              fontWeight: "400",
+                              color: "#969696",
+                              fontFamily: "Inter",
+                              width: 28,
+                              textAlign: "right",
+                              marginRight: 12,
+                            }}
+                          >
+                            x{item.quantity}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 15,
+                              fontWeight: "600",
+                              color: "#000000",
+                              fontFamily: "Inter",
+                              width: 52,
+                              textAlign: "right",
+                            }}
+                          >
+                            {typeof item.price === "number"
+                              ? `$${item.price * item.quantity}`
+                              : "—"}
+                          </Text>
                         </View>
                       ))}
                     </View>
@@ -504,13 +554,23 @@ const ConfirmEventCreation = () => {
                   >
                     <Text
                       style={{
-                        fontSize: 20,
+                        fontSize: 24,
                         fontWeight: "700",
                         color: "#000000",
                         fontFamily: "Inter",
                       }}
                     >
                       Total
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 24,
+                        fontWeight: "700",
+                        color: "#000000",
+                        fontFamily: "Inter",
+                      }}
+                    >
+                      ${total}
                     </Text>
                   </View>
                 </View>
@@ -540,17 +600,29 @@ const ConfirmEventCreation = () => {
                 </Text>
                 <Text
                   style={{
-                    fontSize: 10,
+                    fontSize: 12,
                     fontWeight: "400",
                     color: "#000000",
                     fontFamily: "Inter",
-                    lineHeight: 16,
+                    lineHeight: 18,
+                    marginBottom: 10,
+                  }}
+                >
+                  PayPal transactions are authorized through the PayPal web
+                  site. Click the button below to open PayPal to initiate the
+                  transaction.
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "400",
+                    color: "#000000",
+                    fontFamily: "Inter",
+                    lineHeight: 18,
                     marginBottom: 24,
                   }}
                 >
-                  Payment for facility bookings is handled directly with the
-                  facility outside of this app. Final prices may vary based on
-                  facility terms and availability.
+                  You'll have a chance to review your order before it's placed.
                 </Text>
               </>
             ) : (
@@ -730,18 +802,18 @@ const ConfirmEventCreation = () => {
           {/* ── Buttons ── */}
           <View
             style={{
-              paddingHorizontal: 46,
+              paddingHorizontal: 23,
               paddingBottom: 32,
               paddingTop: 8,
             }}
           >
-            <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flexDirection: "row", gap: 12 }}>
               <TouchableOpacity
                 style={{
                   flex: 2,
                   backgroundColor: "#FFC107",
-                  borderRadius: 10,
-                  height: 41,
+                  borderRadius: 12,
+                  height: 52,
                   alignItems: "center",
                   justifyContent: "center",
                 }}
@@ -763,8 +835,8 @@ const ConfirmEventCreation = () => {
                 style={{
                   flex: 1,
                   backgroundColor: "#000000",
-                  borderRadius: 10,
-                  height: 41,
+                  borderRadius: 12,
+                  height: 52,
                   alignItems: "center",
                   justifyContent: "center",
                 }}

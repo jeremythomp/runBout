@@ -1,0 +1,263 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`EventCardMain snapshots matches snapshot for long size 1`] = `
+<View
+  className="flex-row"
+>
+  <View
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": undefined,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    collapsable={false}
+    focusable={true}
+    onClick={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+    style={
+      {
+        "opacity": 1,
+      }
+    }
+  >
+    <View
+      className="h-[108] w-full rounded-xl border-2 bg-white px-3 py-3"
+      style={
+        {
+          "borderColor": "#00B0FF",
+          "overflow": "hidden",
+        }
+      }
+    >
+      <View
+        className="flex-row items-center justify-between"
+      >
+        <Image
+          className="h-8 w-8"
+          resizeMode="contain"
+          source="basketball-icon"
+          style={
+            {
+              "tintColor": "#00B0FF",
+            }
+          }
+        />
+        <View
+          className="flex shrink-0 items-center"
+        >
+          <Text
+            className="-mb-1 text-xs font-bold text-black"
+          >
+            JUN
+          </Text>
+          <Text
+            className="text-2xl font-bold text-black"
+          >
+            15
+          </Text>
+        </View>
+      </View>
+      <View
+        className="mt-0.5 min-h-0 w-full flex-1 flex-row items-center"
+      >
+        <View
+          className="min-w-0 flex-1 pr-1"
+        >
+          <Text
+            className="text-lg font-bold text-black"
+            ellipsizeMode="tail"
+            numberOfLines={2}
+          >
+            Pickup Basketball
+          </Text>
+        </View>
+        <View
+          className="min-w-0 flex-1 px-1"
+        >
+          <View
+            className="flex-row items-center gap-x-1"
+          >
+            <Image
+              className="h-4 w-4 shrink-0"
+              resizeMode="contain"
+              source={
+                {
+                  "testUri": "../../../assets/images/icons/sports/Runbout_Icons__Time.png",
+                }
+              }
+              style={
+                {
+                  "tintColor": "#00B0FF",
+                }
+              }
+            />
+            <Text
+              className="shrink text-sm text-black"
+              numberOfLines={1}
+            >
+              10:00 AM
+            </Text>
+          </View>
+          <View
+            className="mt-0.5 flex-row items-center gap-x-1"
+          >
+            <Image
+              className="h-4 w-4 shrink-0"
+              resizeMode="contain"
+              source={
+                {
+                  "testUri": "../../../assets/images/icons/sports/Runbout_Icons__MapView.png",
+                }
+              }
+              style={
+                {
+                  "tintColor": "#00B0FF",
+                }
+              }
+            />
+            <Text
+              className="min-w-0 flex-1 text-sm text-black"
+              ellipsizeMode="tail"
+              numberOfLines={1}
+            >
+              Queen's Park Savannah
+            </Text>
+          </View>
+        </View>
+        <View
+          className="shrink-0 pl-1"
+        >
+          <View
+            className="h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black bg-white"
+          >
+            <Text
+              className="text-sm font-bold text-black"
+            >
+              0
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  </View>
+</View>
+`;
+
+exports[`EventCardMain snapshots matches snapshot for small size 1`] = `
+<View
+  accessibilityState={
+    {
+      "busy": undefined,
+      "checked": undefined,
+      "disabled": undefined,
+      "expanded": undefined,
+      "selected": undefined,
+    }
+  }
+  accessibilityValue={
+    {
+      "max": undefined,
+      "min": undefined,
+      "now": undefined,
+      "text": undefined,
+    }
+  }
+  accessible={true}
+  collapsable={false}
+  focusable={true}
+  onClick={[Function]}
+  onResponderGrant={[Function]}
+  onResponderMove={[Function]}
+  onResponderRelease={[Function]}
+  onResponderTerminate={[Function]}
+  onResponderTerminationRequest={[Function]}
+  onStartShouldSetResponder={[Function]}
+  style={
+    {
+      "opacity": 1,
+      "width": "100%",
+    }
+  }
+>
+  <View
+    className="rounded-[10px] p-2.5"
+    style={
+      {
+        "backgroundColor": "#51F582",
+        "height": 86,
+      }
+    }
+  >
+    <View
+      className="flex-row items-center justify-between mb-1"
+    >
+      <Image
+        className="h-5 w-5"
+        resizeMode="contain"
+        source="basketball-icon"
+        style={
+          {
+            "tintColor": "#000000",
+          }
+        }
+      />
+      <View
+        className="flex items-center"
+      >
+        <Text
+          className="text-[8px] font-bold leading-tight tracking-widest text-black"
+        >
+          JUN
+        </Text>
+        <Text
+          className="text-[15px] font-bold leading-tight text-black"
+        >
+          15
+        </Text>
+      </View>
+    </View>
+    <View
+      className="flex-1 flex-row items-end justify-between"
+    >
+      <Text
+        className="flex-1 text-sm font-bold leading-tight text-black mr-2"
+        ellipsizeMode="tail"
+        numberOfLines={2}
+      >
+        Pickup Basketball
+      </Text>
+      <View
+        className="items-center justify-center"
+      >
+        <View
+          className="h-[30px] w-[30px] items-center justify-center rounded-full border border-black bg-transparent"
+        >
+          <Text
+            className="text-[10px] font-bold text-black"
+          >
+            0
+          </Text>
+        </View>
+      </View>
+    </View>
+  </View>
+</View>
+`;

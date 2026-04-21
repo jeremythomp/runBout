@@ -1,6 +1,5 @@
 import AnimatedTabBar from "@/components/AnimatedTabBar";
 import EventCardMain from "@/components/EventCardMain";
-import EventDetailsModal from "@/components/EventDetailsModal";
 import FacilityCalendar from "@/components/FacilityCalendar";
 import FacilityEventCard from "@/components/FacilityEventCard";
 import Header from "@/components/Header";
@@ -14,6 +13,7 @@ import {
   ActivityIndicator,
   Image,
   Modal,
+  RefreshControl,
   ScrollView,
   Text,
   TextInput,
@@ -24,15 +24,21 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterOption = "ascending" | "descending" | "own" | "external";
 
+function timelineAccentForEvent(event: Event, index: number): string {
+  if (new Date(event.startsAt) < new Date()) {
+    return "#000000";
+  }
+  return index % 2 === 0 ? "#00B0FF" : "#3ADE53";
+}
+
 const FacilityHomeScreen = () => {
   const currentUser = useCurrentUser();
   const [activeTab, setActiveTab] = useState<"events" | "calendar" | "requests">("events");
   const [search, setSearch] = useState("");
   const [events, setEvents] = useState<Event[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  
+  const [refreshing, setRefreshing] = useState(false);
+
   // Filter state for events tab
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [activeFilter, setActiveFilter] = useState<FilterOption | null>(null);
@@ -51,25 +57,39 @@ const FacilityHomeScreen = () => {
     []
   );
 
-  // Load facility events when component mounts
-  useEffect(() => {
-    const loadEvents = async () => {
+  const loadFacilityEvents = useCallback(
+    async (options?: { silent?: boolean }) => {
       if (!currentUser?.id) return;
-
-      setIsLoading(true);
+      const silent = options?.silent === true;
       try {
-        // Get events created by facility + events hosted at facility
+        if (!silent) {
+          setIsLoading(true);
+        }
         const facilityEvents = await getFacilityEvents(currentUser.id, currentUser.id);
         setEvents(facilityEvents);
       } catch (error) {
         console.error("Error loading facility events:", error);
       } finally {
-        setIsLoading(false);
+        if (!silent) {
+          setIsLoading(false);
+        }
       }
-    };
+    },
+    [currentUser?.id]
+  );
 
-    loadEvents();
-  }, [currentUser?.id]);
+  useEffect(() => {
+    void loadFacilityEvents();
+  }, [loadFacilityEvents]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadFacilityEvents({ silent: true });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadFacilityEvents]);
 
   // Filter events based on search and active filter
   const filteredEvents = useMemo(() => {
@@ -121,25 +141,9 @@ const FacilityHomeScreen = () => {
     });
   }, [events, selectedDate]);
 
-  // Calculate timeline height
-  const getTimelineHeight = (eventCount: number) => {
-    if (eventCount === 0) return 0;
-    const cardHeight = 108;
-    const cardGap = 16;
-    const totalCardHeight = cardHeight + cardGap;
-    return (eventCount - 1) * totalCardHeight + cardHeight + 54;
-  };
-
-  // Handle event card press
+  // Handle event card press — navigate to full event detail screen.
   const handleEventPress = useCallback((event: Event) => {
-    setSelectedEvent(event);
-    setModalVisible(true);
-  }, []);
-
-  // Handle modal close
-  const handleModalClose = useCallback(() => {
-    setModalVisible(false);
-    setSelectedEvent(null);
+    router.push({ pathname: "/(app)/event/[id]", params: { id: event.id } });
   }, []);
 
   // Handle filter selection
@@ -211,7 +215,18 @@ const FacilityHomeScreen = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]" edges={['top']}>
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#00B0FF"
+            colors={["#00B0FF"]}
+          />
+        }
+      >
         {/* Header */}
         <View className="px-6 pt-2">
           <Header />
@@ -306,45 +321,58 @@ const FacilityHomeScreen = () => {
                 <ActivityIndicator size="large" color="#00B0FF" />
               </View>
             ) : filteredEvents.length > 0 ? (
-              <View className="flex-row">
-                {/* Timeline line with markers */}
-                <View className="mr-4 w-6 items-center">
-                  <View
-                    className="w-0.5 bg-[#626670]"
-                    style={{ height: getTimelineHeight(filteredEvents.length) }}
-                  />
-                  {filteredEvents.map((_, index) => (
-                    <View
-                      key={index}
-                      className="absolute h-2 w-2 rounded-full border bg-[#EBEFF2]"
-                      style={{
-                        top: index * 124 + 54,
-                        left: 5,
-                        borderColor: "#00B0FF",
-                      }}
-                    />
-                  ))}
-                </View>
-
-                {/* Events list */}
-                <View className="flex-1">
-                  {filteredEvents.map((event, index) => (
+              <View>
+                {filteredEvents.map((event, index) => {
+                  const accentColor = timelineAccentForEvent(event, index);
+                  const isLast = index === filteredEvents.length - 1;
+                  const barHeight = 108;
+                  const connectorHeight = isLast ? 0 : 12;
+                  return (
                     <View
                       key={event.id}
                       style={{
-                        marginBottom: index < filteredEvents.length - 1 ? 16 : 0,
+                        flexDirection: "row",
+                        marginBottom: isLast ? 0 : connectorHeight,
                       }}
                     >
-                      <EventCardMain
-                        event={event}
-                        size="long"
-                        onPress={handleEventPress}
-                        borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                        iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                      />
+                      <View
+                        style={{
+                          width: 14,
+                          marginRight: 8,
+                          alignItems: "center",
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: 4,
+                            height: barHeight,
+                            backgroundColor: accentColor,
+                            borderRadius: 2,
+                          }}
+                        />
+                        {!isLast && (
+                          <View
+                            style={{
+                              width: 2,
+                              height: connectorHeight,
+                              backgroundColor: "#D0D0D0",
+                            }}
+                          />
+                        )}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <EventCardMain
+                          event={event}
+                          size="long"
+                          onPress={handleEventPress}
+                          borderColor={accentColor}
+                          iconColor={accentColor}
+                          showSpacesLeft={true}
+                        />
+                      </View>
                     </View>
-                  ))}
-                </View>
+                  );
+                })}
               </View>
             ) : (
               <View className="py-12">
@@ -376,42 +404,55 @@ const FacilityHomeScreen = () => {
                   <ActivityIndicator size="large" color="#00B0FF" />
                 </View>
               ) : eventsForSelectedDate.length > 0 ? (
-                <View className="flex-row">
-                  {/* Timeline line with markers */}
-                  <View className="mr-4 w-6 items-center">
-                    <View
-                      className="w-0.5 bg-[#626670]"
-                      style={{ height: getTimelineHeight(eventsForSelectedDate.length) }}
-                    />
-                    {eventsForSelectedDate.map((_, index) => (
-                      <View
-                        key={index}
-                        className="absolute h-2 w-2 rounded-full border bg-[#EBEFF2]"
-                        style={{
-                          top: index * 124 + 54,
-                          left: 5,
-                          borderColor: "#00B0FF",
-                        }}
-                      />
-                    ))}
-                  </View>
-
-                  {/* Events list */}
-                  <View className="flex-1">
-                    {eventsForSelectedDate.map((event, index) => (
+                <View>
+                  {eventsForSelectedDate.map((event, index) => {
+                    const accentColor = timelineAccentForEvent(event, index);
+                    const isLast = index === eventsForSelectedDate.length - 1;
+                    const barHeight = 92;
+                    const connectorHeight = isLast ? 0 : 12;
+                    return (
                       <View
                         key={event.id}
                         style={{
-                          marginBottom: index < eventsForSelectedDate.length - 1 ? 16 : 0,
+                          flexDirection: "row",
+                          marginBottom: isLast ? 0 : connectorHeight,
                         }}
                       >
-                        <FacilityEventCard
-                          event={event}
-                          onPress={handleEventPress}
-                        />
+                        <View
+                          style={{
+                            width: 14,
+                            marginRight: 8,
+                            alignItems: "center",
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: 4,
+                              height: barHeight,
+                              backgroundColor: accentColor,
+                              borderRadius: 2,
+                            }}
+                          />
+                          {!isLast && (
+                            <View
+                              style={{
+                                width: 2,
+                                height: connectorHeight,
+                                backgroundColor: "#D0D0D0",
+                              }}
+                            />
+                          )}
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <FacilityEventCard
+                            event={event}
+                            onPress={handleEventPress}
+                            borderColor={accentColor}
+                          />
+                        </View>
                       </View>
-                    ))}
-                  </View>
+                    );
+                  })}
                 </View>
               ) : (
                 <View className="py-12">
@@ -434,13 +475,6 @@ const FacilityHomeScreen = () => {
           </View>
         )}
       </ScrollView>
-
-      {/* Event Details Modal */}
-      <EventDetailsModal
-        visible={modalVisible}
-        event={selectedEvent}
-        onClose={handleModalClose}
-      />
 
       {/* Filter Modal */}
       <FilterModal />

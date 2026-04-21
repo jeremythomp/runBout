@@ -1,16 +1,15 @@
 import { FacilitySignupFormData, facilitySignupSchema } from "@/schemas/auth";
+import { DEFAULT_NOTIFICATION_PREFERENCES } from "@/utils/notificationPreferences";
 import LocationPicker from "@/components/LocationPicker";
 import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, getAuth } from "@react-native-firebase/auth";
 import { doc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
-import { router } from "expo-router";
 import { FirebaseError } from "firebase/app";
 import React, { useState } from 'react';
 import { Controller, useForm } from "react-hook-form";
 import { Alert, Image, Keyboard, Text, TouchableOpacity, View } from 'react-native';
 import { TextInput } from 'react-native-gesture-handler';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 const mapFirebaseAuthError = (code?: string): string => {
   switch (code) {
@@ -97,14 +96,14 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
         accountType: 'facility',
         onboardingCompleted: false,
         isFacility: true,
+        notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
 
       setLoading(false);
-      
-      // Navigate to facility onboarding (without alert for smoother UX)
-      router.replace("/(onboarding)/facility");
+      // Navigation is handled by the root layout's onAuthStateChanged listener,
+      // which reads the Firestore doc and routes to the correct onboarding screen.
       
     } catch (error: any) {
       const err = error as FirebaseError;
@@ -115,14 +114,8 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
   };
 
   return (
-    <KeyboardAwareScrollView
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingBottom: 40 }}
-      extraScrollHeight={20}
-      enableOnAndroid
-    >
-          <View className="gap-y-4">
+    <>
+      <View className="gap-y-4">
           {/* Facility Name */}
           <Controller
             control={control}
@@ -407,7 +400,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
         visible={termsModalVisible}
         onClose={() => setTermsModalVisible(false)}
       />
-    </KeyboardAwareScrollView>
+    </>
   )
 }
 

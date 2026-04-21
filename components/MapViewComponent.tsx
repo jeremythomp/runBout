@@ -3,11 +3,11 @@ import { Event } from '@/services/EventService';
 import { Facility } from '@/services/FacilityService';
 import { getSportMarkerIcon, SPORTS_MARKER_ICONS } from '@/utils/icons';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
 import { Dimensions, FlatList, ListRenderItem, StyleSheet, View, ViewabilityConfig, ViewToken } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import EventCardMain from './EventCardMain';
-import EventDetailsModal from './EventDetailsModal';
 import SportsFilterOverlay from './SportsFilterOverlay';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
@@ -54,8 +54,6 @@ interface MapComponentProps {
   facilities?: Facility[];
   facilitiesLoading?: boolean;
   activeTab?: string;
-  /** After join/leave from the event modal; parent should reload map event lists. */
-  onJoinedOrLeft?: () => void;
 }
 
 const CARD_WIDTH = 332;
@@ -130,14 +128,11 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
   userCreatedEvents = [],
   facilities = [],
   activeTab = 'your-events',
-  onJoinedOrLeft,
 }) => {
   const isFacilitiesTab = activeTab === 'facilities';
 
   const [selectedSports, setSelectedSports] = useState<string[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string | undefined>();
-  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
-  const [modalVisible, setModalVisible] = useState(false);
 
   const [selectedFacilityId, setSelectedFacilityId] = useState<string | undefined>();
 
@@ -186,13 +181,7 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
   };
 
   const handleEventPress = useCallback((event: Event) => {
-    setSelectedEvent(event);
-    setModalVisible(true);
-  }, []);
-
-  const handleModalClose = useCallback(() => {
-    setModalVisible(false);
-    setSelectedEvent(null);
+    router.push({ pathname: "/(app)/event/[id]", params: { id: event.id } });
   }, []);
 
   const viewabilityConfig: ViewabilityConfig = {
@@ -238,6 +227,10 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
       );
     }
   }, [facilities]);
+
+  const handleFacilityCardPress = useCallback((facility: Facility) => {
+    router.push({ pathname: '/(app)/facility/[id]', params: { id: facility.id } });
+  }, []);
 
   const handleViewableFacilityChanged = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     if (viewableItems.length > 0) {
@@ -287,9 +280,9 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
     <FacilityCardCarousel
       facility={item}
       isSelected={item.id === selectedFacilityId}
-      onPress={handleFacilityMarkerPress}
+      onPress={handleFacilityCardPress}
     />
-  ), [selectedFacilityId, handleFacilityMarkerPress]);
+  ), [selectedFacilityId, handleFacilityCardPress]);
 
   const facilityKeyExtractor = useCallback((item: Facility) => item.id, []);
 
@@ -419,14 +412,6 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
         </View>
       )}
 
-      {/* Event Details Modal */}
-      <EventDetailsModal
-        visible={modalVisible}
-        event={selectedEvent}
-        onClose={handleModalClose}
-        showJoinLeaveActions={activeTab === 'community-events'}
-        onJoinedOrLeft={onJoinedOrLeft}
-      />
     </View>
   );
 };

@@ -110,7 +110,8 @@ export class FriendsService {
         throw new Error("User not found");
       }
 
-      // Add friend to current user's friends array
+      // Add friend to current user's friends array (Cloud Function `onUserFriendsMirror`
+      // mirrors this onto the other user's document for a bidirectional link).
       const userDocRef = doc(this.db, "users", currentUser.uid);
       await updateDoc(userDocRef, {
         friends: arrayUnion(friendUserId)

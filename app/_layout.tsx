@@ -93,6 +93,7 @@ export default function RootLayout() {
   const checkOnboardingStatus = useCallback(async (
     firebaseUser: FirebaseAuthTypes.User,
     isCancelled: () => boolean,
+    retryCount: number = 0,
   ) => {
     try {
       const db = getFirestore();
@@ -100,75 +101,87 @@ export default function RootLayout() {
 
       if (isCancelled()) return;
 
-      if (userDoc.exists()) {
-        const userData = userDoc.data();
-
-        // Populate userStore with fetched data before navigation
-        // This ensures useIsFacility() returns correct value immediately
-        const isFacility = userData?.isFacility || false;
-        const displayName = isFacility
-          ? userData?.facilityName || 'Unknown Facility'
-          : userData?.displayName || (userData?.firstName && userData?.lastName
-            ? `${userData.firstName} ${userData.lastName}`.trim()
-            : 'Unknown User');
-
-        const storeUser: User = {
-          id: userDoc.id,
-          displayName: displayName,
-          initials: getInitials(displayName),
-          email: userData?.email || '',
-          firstName: userData?.firstName || '',
-          lastName: userData?.lastName || '',
-          profilePicture: userData?.profilePicture || '',
-          selectedSports: userData?.selectedSports || [],
-          createdAt: userData?.createdAt?.toDate?.() || new Date(),
-          updatedAt: userData?.updatedAt?.toDate?.() || new Date(),
-          isFacility: isFacility,
-          isPlatformAdmin: userData?.isPlatformAdmin || false,
-          accountType: userData?.accountType || (isFacility ? 'facility' : 'individual'),
-          // Facility-specific fields
-          facilityName: userData?.facilityName || '',
-          facilityType: userData?.facilityType || '',
-          primaryContact: userData?.primaryContact || '',
-          address: userData?.address || '',
-          phone: userData?.phone || '',
-          businessRegistrationNumber: userData?.businessRegistrationNumber || '',
-          description: userData?.description || '',
-          openingHours: userData?.openingHours || {},
-          amenities: userData?.amenities || [],
-          equipment: userData?.equipment || [],
-          facilityFeatures: userData?.facilityFeatures || [],
-        };
-
-        // Set the user in store BEFORE navigating
-        useUserStore.getState().setCurrentUser(storeUser);
-
-        if (isCancelled()) return;
-
-        if (userData?.isPlatformAdmin) {
-          router.replace("/(app)/(admin)/(dashboard)");
-        } else if (userData?.onboardingCompleted) {
-          router.replace("/(app)/(tabs)/(home)");
-        } else {
-          // Check if this is a facility account
-          if (isFacility || userData?.accountType === 'facility') {
-            // Check onboarding step
-            const step = userData?.onboardingStep || 1;
-            if (step === 1) {
-              router.replace("/(onboarding)/facility");
-            } else if (step === 2) {
-              router.replace("/(onboarding)/facility-step2");
-            } else {
-              router.replace("/(onboarding)/facility");
-            }
-          } else {
-            router.replace("/(onboarding)");
-          }
+      if (!userDoc.exists()) {
+        // For brand-new users, the Firestore doc may not be written yet because
+        // onAuthStateChanged fires before setDoc() completes in the signup form.
+        // Retry up to 3 times with a 600ms delay before falling back.
+        const creationTime = firebaseUser.metadata.creationTime;
+        const isNewUser = creationTime
+          ? Date.now() - new Date(creationTime).getTime() < 10000
+          : false;
+        if (isNewUser && retryCount < 3) {
+          await new Promise(r => setTimeout(r, 600));
+          if (isCancelled()) return;
+          return checkOnboardingStatus(firebaseUser, isCancelled, retryCount + 1);
         }
-      } else {
-        // Clear user store if no user document exists
         useUserStore.getState().setCurrentUser(null);
         router.replace("/(onboarding)");
+        return;
+      }
+
+      const userData = userDoc.data();
+
+      // Populate userStore with fetched data before navigation
+      // This ensures useIsFacility() returns correct value immediately
+      const isFacility = userData?.isFacility || false;
+      const displayName = isFacility
+        ? userData?.facilityName || 'Unknown Facility'
+        : userData?.displayName || (userData?.firstName && userData?.lastName
+          ? `${userData.firstName} ${userData.lastName}`.trim()
+          : 'Unknown User');
+
+      const storeUser: User = {
+        id: userDoc.id,
+        displayName: displayName,
+        initials: getInitials(displayName),
+        email: userData?.email || '',
+        firstName: userData?.firstName || '',
+        lastName: userData?.lastName || '',
+        profilePicture: userData?.profilePicture || '',
+        selectedSports: userData?.selectedSports || [],
+        createdAt: userData?.createdAt?.toDate?.() || new Date(),
+        updatedAt: userData?.updatedAt?.toDate?.() || new Date(),
+        isFacility: isFacility,
+        isPlatformAdmin: userData?.isPlatformAdmin || false,
+        accountType: userData?.accountType || (isFacility ? 'facility' : 'individual'),
+        // Facility-specific fields
+        facilityName: userData?.facilityName || '',
+        facilityType: userData?.facilityType || '',
+        primaryContact: userData?.primaryContact || '',
+        address: userData?.address || '',
+        phone: userData?.phone || '',
+        businessRegistrationNumber: userData?.businessRegistrationNumber || '',
+        description: userData?.description || '',
+        openingHours: userData?.openingHours || {},
+        amenities: userData?.amenities || [],
+        equipment: userData?.equipment || [],
+        facilityFeatures: userData?.facilityFeatures || [],
+      };
+
+      // Set the user in store BEFORE navigating
+      useUserStore.getState().setCurrentUser(storeUser);
+
+      if (isCancelled()) return;
+
+      if (userData?.isPlatformAdmin) {
+        router.replace("/(app)/(admin)/(dashboard)");
+      } else if (userData?.onboardingCompleted) {
+        router.replace("/(app)/(tabs)/(home)");
+      } else {
+        // Check if this is a facility account
+        if (isFacility || userData?.accountType === 'facility') {
+          // Check onboarding step
+          const step = userData?.onboardingStep || 1;
+          if (step === 1) {
+            router.replace("/(onboarding)/facility");
+          } else if (step === 2) {
+            router.replace("/(onboarding)/facility-step2");
+          } else {
+            router.replace("/(onboarding)/facility");
+          }
+        } else {
+          router.replace("/(onboarding)");
+        }
       }
     } catch (error) {
       if (isCancelled()) return;

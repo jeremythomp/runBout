@@ -2,6 +2,7 @@ import CreateEventForm from "@/components/CreateEventForm";
 import { CreateEventFormData } from "@/schemas/event";
 import { findClosestFacility } from "@/services/FacilityService";
 import { Ionicons } from "@expo/vector-icons";
+import { getAuth } from "@react-native-firebase/auth";
 import { router } from "expo-router";
 import React from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
@@ -13,8 +14,11 @@ const Create = () => {
       // Check if location is near a registered facility
       const [latitude, longitude] = data.location.coordinates;
       const closestFacility = await findClosestFacility(latitude, longitude);
-      
-      if (closestFacility) {
+
+      const currentUserId = getAuth().currentUser?.uid;
+      const isOwnFacility = !!(closestFacility && currentUserId && closestFacility.id === currentUserId);
+
+      if (closestFacility && !isOwnFacility) {
         router.push({
           pathname: "/(app)/(tabs)/(create)/facilityOptions",
           params: { eventData: JSON.stringify(data) }

@@ -6,6 +6,8 @@ import { Image, Text, TouchableOpacity, View } from "react-native";
 interface FacilityEventCardProps {
   event: Event;
   onPress: (event: Event) => void;
+  /** Matches vertical timeline accent (default facility blue). */
+  borderColor?: string;
 }
 
 interface CreatorInfo {
@@ -26,6 +28,7 @@ const AVATAR_COLORS = [
 const FacilityEventCard: React.FC<FacilityEventCardProps> = ({
   event,
   onPress,
+  borderColor = "#00B0FF",
 }) => {
   const [creatorInfo, setCreatorInfo] = useState<CreatorInfo>({
     displayName: "Loading...",
@@ -106,7 +109,10 @@ const FacilityEventCard: React.FC<FacilityEventCardProps> = ({
       activeOpacity={0.8}
       className="w-full"
     >
-      <View className="h-[92px] w-full flex-row rounded-[10px] border border-[#00B0FF] bg-white px-4 py-3">
+      <View
+        className="h-[92px] w-full flex-row rounded-[10px] border bg-white px-4 py-3"
+        style={{ borderColor }}
+      >
         {/* Left Section - Avatar */}
         <View className="mr-3">
           <View

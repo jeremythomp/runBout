@@ -1,4 +1,5 @@
 import { Facility } from '@/services/FacilityService';
+import { formatTimeDisplay, todayKey } from '@/utils/openingHours';
 import React, { useMemo } from 'react';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
 
@@ -15,11 +16,11 @@ const FacilityCardCarousel: React.FC<FacilityCardCarouselProps> = ({
 }) => {
   const todayHours = useMemo(() => {
     if (!facility.openingHours) return null;
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const currentDay = days[new Date().getDay()];
-    const hours = facility.openingHours[currentDay];
+    const hours = facility.openingHours[todayKey()];
     if (!hours) return null;
-    return hours.isOpen ? `${hours.openTime} – ${hours.closeTime}` : 'Closed today';
+    return hours.isOpen
+      ? `${formatTimeDisplay(hours.openTime)} – ${formatTimeDisplay(hours.closeTime)}`
+      : 'Closed today';
   }, [facility.openingHours]);
 
   const borderColor = isSelected ? '#00B0FF' : '#E5E7EB';

@@ -65,8 +65,40 @@ export interface Event {
   updatedAt: Date;
   currentParticipants?: number;
   participants?: string[];
+  /** Users invited but not yet accepted (not counted in participants until they accept). */
+  pendingInviteUserIds?: string[];
   likedBy?: string[]; // Array of user IDs who liked this event
   facilityId?: string; // Optional facility ID if event is hosted at a registered facility
+}
+
+export function mapEventFromFirestoreData(docId: string, data: any): Event {
+  const participants: string[] = data.participants || [];
+  const rawPending = data.pendingInviteUserIds;
+  const pendingInviteUserIds: string[] | undefined =
+    rawPending === undefined
+      ? undefined
+      : Array.isArray(rawPending)
+        ? rawPending
+        : [];
+  return {
+    id: docId,
+    name: data.name,
+    type: data.type,
+    location: data.location,
+    startsAt: safeToDate(data.startsAt),
+    endsAt: safeToDate(data.endsAt),
+    description: data.description,
+    maxParticipants: data.maxParticipants,
+    visibility: data.visibility,
+    createdByUserId: data.createdByUserId,
+    createdAt: safeToDate(data.createdAt),
+    updatedAt: safeToDate(data.updatedAt),
+    currentParticipants: participants.length,
+    participants,
+    pendingInviteUserIds,
+    likedBy: data.likedBy || [],
+    facilityId: data.facilityId,
+  };
 }
 
 /**
@@ -87,28 +119,7 @@ export const getPublicEvents = async (): Promise<Event[]> => {
     
     const events: Event[] = [];
     querySnapshot.forEach((doc) => {
-      const data = doc.data();
-      
-
-
-      events.push({
-        id: doc.id,
-        name: data.name,
-        type: data.type,
-        location: data.location,
-        startsAt: safeToDate(data.startsAt),
-        endsAt: safeToDate(data.endsAt),
-        description: data.description,
-        maxParticipants: data.maxParticipants,
-        visibility: data.visibility,
-        createdByUserId: data.createdByUserId,
-        createdAt: safeToDate(data.createdAt),
-        updatedAt: safeToDate(data.updatedAt),
-        currentParticipants: data.participants?.length || 0,
-        participants: data.participants || [],
-        likedBy: data.likedBy || [],
-        facilityId: data.facilityId,
-      });
+      events.push(mapEventFromFirestoreData(doc.id, doc.data()));
     });
     
     return events;
@@ -137,25 +148,7 @@ export const getUserEvents = async (): Promise<Event[]> => {
     
     const events: Event[] = [];
     querySnapshot.forEach((doc) => {
-      const data = doc.data();
-      events.push({
-        id: doc.id,
-        name: data.name,
-        type: data.type,
-        location: data.location,
-        startsAt: safeToDate(data.startsAt),
-        endsAt: safeToDate(data.endsAt),
-        description: data.description,
-        maxParticipants: data.maxParticipants,
-        visibility: data.visibility,
-        createdByUserId: data.createdByUserId,
-        createdAt: safeToDate(data.createdAt),
-        updatedAt: safeToDate(data.updatedAt),
-        currentParticipants: data.participants?.length || 0,
-        participants: data.participants || [],
-        likedBy: data.likedBy || [],
-        facilityId: data.facilityId,
-      });
+      events.push(mapEventFromFirestoreData(doc.id, doc.data()));
     });
     
     return events;
@@ -184,25 +177,7 @@ export const getUserJoinedEvents = async (): Promise<Event[]> => {
     
     const events: Event[] = [];
     querySnapshot.forEach((doc) => {
-      const data = doc.data();
-      events.push({
-        id: doc.id,
-        name: data.name,
-        type: data.type,
-        location: data.location,
-        startsAt: safeToDate(data.startsAt),
-        endsAt: safeToDate(data.endsAt),
-        description: data.description,
-        maxParticipants: data.maxParticipants,
-        visibility: data.visibility,
-        createdByUserId: data.createdByUserId,
-        createdAt: safeToDate(data.createdAt),
-        updatedAt: safeToDate(data.updatedAt),
-        currentParticipants: data.participants?.length || 0,
-        participants: data.participants || [],
-        likedBy: data.likedBy || [],
-        facilityId: data.facilityId,
-      });
+      events.push(mapEventFromFirestoreData(doc.id, doc.data()));
     });
     
     return events;
@@ -256,24 +231,7 @@ export const getCommunityEventsBySports = async (userSports: string[]): Promise<
       
       // Only include events that match user's sports interests
       if (userSports.includes(data.type)) {
-        events.push({
-          id: doc.id,
-          name: data.name,
-          type: data.type,
-          location: data.location,
-          startsAt: safeToDate(data.startsAt),
-          endsAt: safeToDate(data.endsAt),
-          description: data.description,
-          maxParticipants: data.maxParticipants,
-          visibility: data.visibility,
-          createdByUserId: data.createdByUserId,
-          createdAt: safeToDate(data.createdAt),
-          updatedAt: safeToDate(data.updatedAt),
-          currentParticipants: data.participants?.length || 0,
-          participants: data.participants || [],
-          likedBy: data.likedBy || [],
-          facilityId: data.facilityId,
-        });
+        events.push(mapEventFromFirestoreData(doc.id, data));
       }
     });
     
@@ -314,24 +272,7 @@ export const getEventsToJoin = async (userSports: string[], excludeUserId: strin
         data.createdByUserId !== excludeUserId &&
         eventDate >= now
       ) {
-        events.push({
-          id: doc.id,
-          name: data.name,
-          type: data.type,
-          location: data.location,
-          startsAt: eventDate,
-          endsAt: safeToDate(data.endsAt),
-          description: data.description,
-          maxParticipants: data.maxParticipants,
-          visibility: data.visibility,
-          createdByUserId: data.createdByUserId,
-          createdAt: safeToDate(data.createdAt),
-          updatedAt: safeToDate(data.updatedAt),
-          currentParticipants: data.participants?.length || 0,
-          participants: data.participants || [],
-          likedBy: data.likedBy || [],
-          facilityId: data.facilityId,
-        });
+        events.push(mapEventFromFirestoreData(doc.id, data));
       }
     });
     
@@ -357,25 +298,7 @@ export const getEventsByFacilityId = async (facilityId: string): Promise<Event[]
     
     const events: Event[] = [];
     querySnapshot.forEach((doc) => {
-      const data = doc.data();
-      events.push({
-        id: doc.id,
-        name: data.name,
-        type: data.type,
-        location: data.location,
-        startsAt: safeToDate(data.startsAt),
-        endsAt: safeToDate(data.endsAt),
-        description: data.description,
-        maxParticipants: data.maxParticipants,
-        visibility: data.visibility,
-        createdByUserId: data.createdByUserId,
-        createdAt: safeToDate(data.createdAt),
-        updatedAt: safeToDate(data.updatedAt),
-        currentParticipants: data.participants?.length || 0,
-        participants: data.participants || [],
-        likedBy: data.likedBy || [],
-        facilityId: data.facilityId,
-      });
+      events.push(mapEventFromFirestoreData(doc.id, doc.data()));
     });
     
     return events;
@@ -410,49 +333,13 @@ export const getFacilityEvents = async (facilityUserId: string, facilityId: stri
     
     // Process events created by facility
     createdSnapshot.forEach((doc) => {
-      const data = doc.data();
-      eventMap.set(doc.id, {
-        id: doc.id,
-        name: data.name,
-        type: data.type,
-        location: data.location,
-        startsAt: safeToDate(data.startsAt),
-        endsAt: safeToDate(data.endsAt),
-        description: data.description,
-        maxParticipants: data.maxParticipants,
-        visibility: data.visibility,
-        createdByUserId: data.createdByUserId,
-        createdAt: safeToDate(data.createdAt),
-        updatedAt: safeToDate(data.updatedAt),
-        currentParticipants: data.participants?.length || 0,
-        participants: data.participants || [],
-        likedBy: data.likedBy || [],
-        facilityId: data.facilityId,
-      });
+      eventMap.set(doc.id, mapEventFromFirestoreData(doc.id, doc.data()));
     });
     
     // Process events hosted at facility (will not duplicate if already in map)
     hostedSnapshot.forEach((doc) => {
       if (!eventMap.has(doc.id)) {
-        const data = doc.data();
-        eventMap.set(doc.id, {
-          id: doc.id,
-          name: data.name,
-          type: data.type,
-          location: data.location,
-          startsAt: safeToDate(data.startsAt),
-          endsAt: safeToDate(data.endsAt),
-          description: data.description,
-          maxParticipants: data.maxParticipants,
-          visibility: data.visibility,
-          createdByUserId: data.createdByUserId,
-          createdAt: safeToDate(data.createdAt),
-          updatedAt: safeToDate(data.updatedAt),
-          currentParticipants: data.participants?.length || 0,
-          participants: data.participants || [],
-          likedBy: data.likedBy || [],
-          facilityId: data.facilityId,
-        });
+        eventMap.set(doc.id, mapEventFromFirestoreData(doc.id, doc.data()));
       }
     });
     
@@ -479,25 +366,8 @@ export const getEventById = async (eventId: string): Promise<Event | null> => {
     if (!data) {
       return null;
     }
-    
-    return {
-      id: eventSnap.id,
-      name: data.name,
-      type: data.type,
-      location: data.location,
-      startsAt: safeToDate(data.startsAt),
-      endsAt: safeToDate(data.endsAt),
-      description: data.description,
-      maxParticipants: data.maxParticipants,
-      visibility: data.visibility,
-      createdByUserId: data.createdByUserId,
-      createdAt: safeToDate(data.createdAt),
-      updatedAt: safeToDate(data.updatedAt),
-      currentParticipants: data.participants?.length || 0,
-      participants: data.participants || [],
-      likedBy: data.likedBy || [],
-      facilityId: data.facilityId,
-    };
+
+    return mapEventFromFirestoreData(eventSnap.id, data);
   } catch (error) {
     console.error("Error getting event by ID:", error);
     throw error;
@@ -591,6 +461,7 @@ const getUserDisplayNameForNotification = async (userId: string): Promise<string
 
 /**
  * Join a public event (instant add to participants) if space remains and event is upcoming.
+ * If the user has a pending invite, accepts the invite (same as acceptEventInvite) even for private events.
  * Uses a transaction for capacity safety. Notifies the event creator.
  */
 export const joinEvent = async (eventId: string): Promise<void> => {
@@ -601,6 +472,7 @@ export const joinEvent = async (eventId: string): Promise<void> => {
   }
 
   const eventRef = doc(db, "events", eventId);
+  let joinedViaPendingInvite = false;
 
   await runTransaction(db, async (transaction) => {
     const eventSnap = await transaction.get(eventRef);
@@ -608,9 +480,6 @@ export const joinEvent = async (eventId: string): Promise<void> => {
       throw new Error("Event not found");
     }
     const data = eventSnap.data()!;
-    if (String(data.visibility ?? "").toLowerCase() !== "public") {
-      throw new Error("Only public events can be joined this way");
-    }
     if (data.createdByUserId === user.uid) {
       throw new Error("You are the host of this event");
     }
@@ -618,13 +487,31 @@ export const joinEvent = async (eventId: string): Promise<void> => {
     if (startsAt < new Date()) {
       throw new Error("This event has already started or ended");
     }
+
     const participants: string[] = data.participants || [];
+    const pending: string[] = data.pendingInviteUserIds || [];
+
     if (participants.includes(user.uid)) {
       throw new Error("You are already in this event");
     }
+
     const max = typeof data.maxParticipants === "number" ? data.maxParticipants : 0;
     if (max > 0 && participants.length >= max) {
       throw new Error("This event is full");
+    }
+
+    if (pending.includes(user.uid)) {
+      joinedViaPendingInvite = true;
+      transaction.update(eventRef, {
+        participants: arrayUnion(user.uid),
+        pendingInviteUserIds: arrayRemove(user.uid),
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+
+    if (String(data.visibility ?? "").toLowerCase() !== "public") {
+      throw new Error("Only public events can be joined this way");
     }
 
     transaction.update(eventRef, {
@@ -639,17 +526,165 @@ export const joinEvent = async (eventId: string): Promise<void> => {
     const name = eventSnap.exists() ? eventSnap.data()?.name || "an event" : "an event";
     const creatorId = eventSnap.exists() ? eventSnap.data()?.createdByUserId : undefined;
     if (creatorId && creatorId !== user.uid) {
+      if (joinedViaPendingInvite) {
+        await createNotification(
+          creatorId,
+          "event_invite_accepted",
+          "Invite accepted",
+          `${joinerName} accepted your invite to "${name}".`,
+          eventId,
+          user.uid
+        );
+      } else {
+        await createNotification(
+          creatorId,
+          "event_joined",
+          "Someone joined your event",
+          `${joinerName} joined "${name}".`,
+          eventId,
+          user.uid
+        );
+      }
+    }
+  } catch (e) {
+    console.error("joinEvent: notification error", e);
+  }
+};
+
+/**
+ * Accept a pending event invitation: add the user to participants and remove from pending invites.
+ * Notifies the event host.
+ */
+export const acceptEventInvite = async (eventId: string): Promise<void> => {
+  const auth = getAuth();
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error("No authenticated user found");
+  }
+
+  const eventRef = doc(db, "events", eventId);
+  let didAccept = false;
+
+  await runTransaction(db, async (transaction) => {
+    const eventSnap = await transaction.get(eventRef);
+    if (!eventSnap.exists()) {
+      throw new Error("Event not found");
+    }
+    const data = eventSnap.data()!;
+    const pending: string[] = data.pendingInviteUserIds || [];
+    const participants: string[] = data.participants || [];
+
+    if (participants.includes(user.uid)) {
+      return;
+    }
+    if (!pending.includes(user.uid)) {
+      throw new Error("You don’t have a pending invite for this event");
+    }
+
+    const startsAt = safeToDate(data.startsAt);
+    if (startsAt < new Date()) {
+      throw new Error("This event has already started or ended");
+    }
+
+    const max = typeof data.maxParticipants === "number" ? data.maxParticipants : 0;
+    if (max > 0 && participants.length >= max) {
+      throw new Error("This event is full");
+    }
+
+    didAccept = true;
+    transaction.update(eventRef, {
+      participants: arrayUnion(user.uid),
+      pendingInviteUserIds: arrayRemove(user.uid),
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  if (!didAccept) {
+    return;
+  }
+
+  const inviteeName = await getUserDisplayNameForNotification(user.uid);
+  try {
+    const eventSnap = await getDoc(eventRef);
+    const name = eventSnap.exists() ? eventSnap.data()?.name || "an event" : "an event";
+    const creatorId = eventSnap.exists() ? eventSnap.data()?.createdByUserId : undefined;
+    if (creatorId && creatorId !== user.uid) {
       await createNotification(
         creatorId,
-        "event_joined",
-        "Someone joined your event",
-        `${joinerName} joined "${name}".`,
+        "event_invite_accepted",
+        "Invite accepted",
+        `${inviteeName} accepted your invite to "${name}".`,
         eventId,
         user.uid
       );
     }
   } catch (e) {
-    console.error("joinEvent: notification error", e);
+    console.error("acceptEventInvite: notification error", e);
+  }
+};
+
+/**
+ * Decline a pending invitation: remove the user from pendingInviteUserIds only.
+ * Notifies the event host. Idempotent if there is no pending invite.
+ */
+export const declineEventInvite = async (eventId: string): Promise<void> => {
+  const auth = getAuth();
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error("No authenticated user found");
+  }
+
+  const eventRef = doc(db, "events", eventId);
+  let removedPending = false;
+  /** Only notify host when decline happens before the event start (parity with accept). */
+  let shouldNotifyHostDecline = false;
+
+  await runTransaction(db, async (transaction) => {
+    const eventSnap = await transaction.get(eventRef);
+    if (!eventSnap.exists()) {
+      throw new Error("Event not found");
+    }
+    const data = eventSnap.data()!;
+    const pending: string[] = data.pendingInviteUserIds || [];
+    if (!pending.includes(user.uid)) {
+      return;
+    }
+
+    const startsAt = safeToDate(data.startsAt);
+    shouldNotifyHostDecline = startsAt >= new Date();
+
+    removedPending = true;
+    transaction.update(eventRef, {
+      pendingInviteUserIds: arrayRemove(user.uid),
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  if (!removedPending) {
+    return;
+  }
+
+  if (!shouldNotifyHostDecline) {
+    return;
+  }
+
+  const inviteeName = await getUserDisplayNameForNotification(user.uid);
+  try {
+    const eventSnap = await getDoc(eventRef);
+    const name = eventSnap.exists() ? eventSnap.data()?.name || "an event" : "an event";
+    const creatorId = eventSnap.exists() ? eventSnap.data()?.createdByUserId : undefined;
+    if (creatorId && creatorId !== user.uid) {
+      await createNotification(
+        creatorId,
+        "event_invite_declined",
+        "Invite declined",
+        `${inviteeName} declined your invite to "${name}".`,
+        eventId,
+        user.uid
+      );
+    }
+  } catch (e) {
+    console.error("declineEventInvite: notification error", e);
   }
 };
 
@@ -732,6 +767,7 @@ export const createEventForUser = async (
   }
 
   const eventsRef = collection(db, "events");
+  const invitedIds = eventData.participants || [];
 
   const eventDoc = {
     name: eventData.name,
@@ -742,7 +778,8 @@ export const createEventForUser = async (
     description: eventData.description || "",
     maxParticipants: eventData.maxParticipants,
     visibility: eventData.visibility,
-    participants: eventData.participants || [],
+    participants: [],
+    pendingInviteUserIds: invitedIds,
     likedBy: [],
     facilityId: eventData.facilityId || null,
     createdByUserId,
@@ -819,7 +856,8 @@ export class EventService {
       }
 
       const eventsRef = collection(db, "events");
-      
+      const invitedIds = eventData.participants || [];
+
       const eventDoc = {
         name: eventData.name,
         type: eventData.type,
@@ -829,7 +867,8 @@ export class EventService {
         description: eventData.description || "",
         maxParticipants: eventData.maxParticipants,
         visibility: eventData.visibility,
-        participants: eventData.participants || [],
+        participants: [],
+        pendingInviteUserIds: invitedIds,
         likedBy: [], // Initialize empty likes array
         facilityId: eventData.facilityId || null, // Include facilityId if provided
         createdByUserId: user.uid,

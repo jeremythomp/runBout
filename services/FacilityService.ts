@@ -1,10 +1,30 @@
-import { collection, getDocs, getFirestore, query, where } from "@react-native-firebase/firestore";
+import { collection, doc, getDoc, getDocs, getFirestore, query, where } from "@react-native-firebase/firestore";
 import { calculateDistance } from "@/utils/distance";
+import { normalizeOpeningHours, OpeningHours } from "@/utils/openingHours";
 
 const db = getFirestore();
 
 // Proximity threshold in meters
 const PROXIMITY_THRESHOLD = 100;
+
+export type AmenityItem = { name: string; isAvailable?: boolean; added?: boolean };
+
+export const normalizeAmenities = (raw: unknown): AmenityItem[] => {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((a) => {
+      if (typeof a === "string") return { name: a, added: true };
+      if (a && typeof a === "object" && typeof (a as any).name === "string") {
+        return {
+          name: (a as any).name,
+          added: (a as any).added,
+          isAvailable: (a as any).isAvailable,
+        };
+      }
+      return null;
+    })
+    .filter((x): x is AmenityItem => !!x && !!x.name.trim());
+};
 
 export interface Facility {
   id: string;
@@ -18,13 +38,47 @@ export interface Facility {
   };
   phone: string;
   description?: string;
-  facilityFeatures?: Array<{ name: string; quantity: number }>;
-  amenities?: Array<{ name: string; isAvailable: boolean; added?: boolean }>;
-  equipment?: Array<{ name: string; quantity: number }>;
-  openingHours?: Record<string, { isOpen: boolean; openTime: string; closeTime: string }>;
+  facilityFeatures?: { name: string; quantity: number }[];
+  amenities?: AmenityItem[];
+  equipment?: { name: string; quantity: number }[];
+  openingHours?: OpeningHours;
   primaryContact?: string;
   businessRegistrationNumber?: string;
 }
+
+/**
+ * Fetch a single facility by its user document ID
+ */
+export const getFacilityById = async (id: string): Promise<Facility | null> => {
+  try {
+    const docSnap = await getDoc(doc(db, "users", id));
+    if (!docSnap.exists()) return null;
+    const data = docSnap.data() || {};
+    if (!data.isFacility) return null;
+    return {
+      id: docSnap.id,
+      facilityName: data.facilityName || "Unknown Facility",
+      facilityType: data.facilityType || "Facility",
+      address: data.address || data.location?.address || "",
+      location: {
+        latitude: data.location?.latitude ?? 0,
+        longitude: data.location?.longitude ?? 0,
+        address: data.location?.address || data.address || "",
+      },
+      phone: data.phone || "",
+      description: data.description,
+      facilityFeatures: data.facilityFeatures,
+      amenities: normalizeAmenities(data.amenities),
+      equipment: data.equipment,
+      openingHours: normalizeOpeningHours(data.openingHours),
+      primaryContact: data.primaryContact,
+      businessRegistrationNumber: data.businessRegistrationNumber,
+    };
+  } catch (error) {
+    console.error("Error fetching facility by id:", error);
+    return null;
+  }
+};
 
 /**
  * Fetch all facilities from Firestore
@@ -55,9 +109,9 @@ export const getAllFacilities = async (): Promise<Facility[]> => {
           phone: data.phone || "",
           description: data.description,
           facilityFeatures: data.facilityFeatures,
-          amenities: data.amenities,
+          amenities: normalizeAmenities(data.amenities),
           equipment: data.equipment,
-          openingHours: data.openingHours,
+          openingHours: normalizeOpeningHours(data.openingHours),
           primaryContact: data.primaryContact,
           businessRegistrationNumber: data.businessRegistrationNumber,
         });
@@ -87,7 +141,7 @@ export const getFacilitiesNearby = async (
   latitude: number,
   longitude: number,
   threshold: number = PROXIMITY_THRESHOLD
-): Promise<Array<Facility & { distance: number }>> => {
+): Promise<(Facility & { distance: number })[]> => {
   try {
     const allFacilities = await getAllFacilities();
     
@@ -151,7 +205,7 @@ export class FacilityService {
     latitude: number,
     longitude: number,
     threshold?: number
-  ): Promise<Array<Facility & { distance: number }>> {
+  ): Promise<(Facility & { distance: number })[]> {
     return getFacilitiesNearby(latitude, longitude, threshold);
   }
 

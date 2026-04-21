@@ -1,13 +1,22 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { ScrollView as GHScrollView } from "react-native-gesture-handler";
+import {
+  ScrollView as GHScrollView,
+  TouchableOpacity as GHTouchableOpacity,
+} from "react-native-gesture-handler";
 import { Text, TouchableOpacity, View, ActivityIndicator, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useState, useCallback, useEffect } from "react";
-import Button from "../../components/Button";
-import SwipeableNotificationCard from "../../components/SwipeableNotificationCard";
-import { getUserNotifications, clearAllNotifications, deleteNotification, type Notification } from "../../services/NotificationsService";
-import { useNotificationStore } from "../../stores/notificationStore";
+import { useFocusEffect } from "@react-navigation/native";
+import Button from "@/components/Button";
+import SwipeableNotificationCard from "@/components/SwipeableNotificationCard";
+import { getUserNotifications, clearAllNotifications, deleteNotification, type Notification } from "@/services/NotificationsService";
+import { useNotificationStore } from "@/stores/notificationStore";
+import { useUserStore } from "@/stores/userStore";
+import {
+  normalizeNotificationPreferences,
+  type NotificationPreferenceCategoryKey,
+} from "@/utils/notificationPreferences";
 
 /**
  * Helper function to format time ago
@@ -69,24 +78,38 @@ const getNotificationIcon = (type: Notification["type"]) => {
       return { name: "person-add-outline" as const, color: "#3ADE53", bgColor: "#3ADE53" };
     case "event_left":
       return { name: "person-remove-outline" as const, color: "#969696", bgColor: "#969696" };
+    case "organiser_new_event":
+      return { name: "megaphone-outline" as const, color: "#00B0FF", bgColor: "#00B0FF" };
+    case "event_invite_accepted":
+      return { name: "checkmark-circle-outline" as const, color: "#3ADE53", bgColor: "#3ADE53" };
+    case "event_invite_declined":
+      return { name: "close-circle-outline" as const, color: "#969696", bgColor: "#969696" };
     default:
       return { name: "notifications-outline" as const, color: "#969696", bgColor: "#969696" };
   }
 };
 
 export default function NotificationsModal() {
-  const [settings, setSettings] = useState({
-    invitations: true,
-    reminders: true,
-    friendRequests: true,
-    eventUpdates: false,
-  });
+  const currentUser = useUserStore((s) => s.currentUser);
+  const loadCurrentUser = useUserStore((s) => s.loadCurrentUser);
+  const updateNotificationPreferences = useUserStore(
+    (s) => s.updateNotificationPreferences
+  );
+  const categoryPrefs = normalizeNotificationPreferences(
+    currentUser?.notificationPreferences
+  );
 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [clearing, setClearing] = useState(false);
   
   const { fetchUnreadCount, resetCount, decrementCount } = useNotificationStore();
+
+  useFocusEffect(
+    useCallback(() => {
+      loadCurrentUser(true);
+    }, [loadCurrentUser])
+  );
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -107,9 +130,18 @@ export default function NotificationsModal() {
     loadNotifications();
   }, [loadNotifications]);
 
-  const toggleSetting = useCallback((key: keyof typeof settings) => {
-    setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
-  }, []);
+  const toggleSetting = useCallback(
+    async (key: NotificationPreferenceCategoryKey) => {
+      const next = !categoryPrefs[key];
+      try {
+        await updateNotificationPreferences({ [key]: next });
+      } catch (error) {
+        console.error("Error updating notification preference:", error);
+        Alert.alert("Error", "Could not update notification settings.");
+      }
+    },
+    [categoryPrefs, updateNotificationPreferences]
+  );
 
   const handleClearAll = useCallback(async () => {
     if (notifications.length === 0) {
@@ -165,6 +197,12 @@ export default function NotificationsModal() {
     router.back();
   };
 
+  const handleEventNotificationPress = useCallback((notification: Notification) => {
+    const eventId = notification.relatedEventId?.trim();
+    if (!eventId) return;
+    router.push({ pathname: "/(app)/event/[id]", params: { id: eventId } });
+  }, []);
+
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]">
       {/* Modal Header */}
@@ -192,11 +230,11 @@ export default function NotificationsModal() {
               { key: "friendRequests", label: "Friend Requests" },
               { key: "eventUpdates", label: "Event Updates" },
             ] as const).map((item, idx) => {
-              const isOn = settings[item.key];
+              const isOn = categoryPrefs[item.key];
               return (
                 <TouchableOpacity
                   key={item.key}
-                  onPress={() => toggleSetting(item.key)}
+                  onPress={() => void toggleSetting(item.key)}
                   activeOpacity={0.8}
                   className={`flex-row items-center justify-between px-3 py-4 ${
                     idx < 3 ? "border-b border-gray-100" : ""
@@ -243,32 +281,47 @@ export default function NotificationsModal() {
             <View>
               {notifications.map((notification) => {
                 const icon = getNotificationIcon(notification.type);
+                const opensEvent = Boolean(notification.relatedEventId?.trim());
+                const cardInner = (
+                  <View
+                    className={`flex-row items-start gap-3 p-4 bg-white rounded-xl shadow-[0px_4px_4px_rgba(0,0,0,0.05)] ${
+                      !notification.read ? "border-l-4 border-l-[#00B0FF]" : ""
+                    }`}
+                  >
+                    <View
+                      className="h-9 w-9 rounded-xl items-center justify-center"
+                      style={{ backgroundColor: `${icon.color}10` }}
+                    >
+                      <Ionicons name={icon.name} size={20} color={icon.color} />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="font-semibold text-gray-900 mb-0.5">
+                        {notification.title}
+                      </Text>
+                      <Text className="text-sm text-gray-600">{notification.message}</Text>
+                      <Text className="text-xs text-gray-400 mt-1">
+                        {formatTimeAgo(notification.createdAt)}
+                      </Text>
+                    </View>
+                  </View>
+                );
                 return (
                   <SwipeableNotificationCard
                     key={notification.id}
                     onDismiss={() => handleDismiss(notification.id, !notification.read)}
                   >
-                    <View
-                      className={`flex-row items-start gap-3 p-4 bg-white rounded-xl shadow-[0px_4px_4px_rgba(0,0,0,0.05)] ${
-                        !notification.read ? "border-l-4 border-l-[#00B0FF]" : ""
-                      }`}
-                    >
-                      <View
-                        className="h-9 w-9 rounded-xl items-center justify-center"
-                        style={{ backgroundColor: `${icon.color}10` }}
+                    {opensEvent ? (
+                      <GHTouchableOpacity
+                        onPress={() => handleEventNotificationPress(notification)}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open event: ${notification.title}`}
                       >
-                        <Ionicons name={icon.name} size={20} color={icon.color} />
-                      </View>
-                      <View className="flex-1">
-                        <Text className="font-semibold text-gray-900 mb-0.5">
-                          {notification.title}
-                        </Text>
-                        <Text className="text-sm text-gray-600">{notification.message}</Text>
-                        <Text className="text-xs text-gray-400 mt-1">
-                          {formatTimeAgo(notification.createdAt)}
-                        </Text>
-                      </View>
-                    </View>
+                        {cardInner}
+                      </GHTouchableOpacity>
+                    ) : (
+                      cardInner
+                    )}
                   </SwipeableNotificationCard>
                 );
               })}

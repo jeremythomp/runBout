@@ -1,5 +1,6 @@
 import { Facility } from "@/services/FacilityService";
 import { formatDistance } from "@/utils/distance";
+import { formatTimeDisplay, todayKey } from "@/utils/openingHours";
 import React, { useEffect } from "react";
 import { Dimensions, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -7,7 +8,6 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 
@@ -30,18 +30,10 @@ const FacilityCard: React.FC<FacilityCardProps> = ({ facility, visible, onDismis
 
   useEffect(() => {
     if (visible) {
-      // Animate in: move to bottom (translateY = 0) - fast with less spring
-      translateY.value = withSpring(0, {
-        damping: 25,
-        stiffness: 180,
-      });
+      translateY.value = withTiming(0, { duration: 200 });
       backdropOpacity.value = withTiming(1, { duration: 150 });
     } else {
-      // Animate out: push down below screen
-      translateY.value = withSpring(CARD_MAX_HEIGHT, {
-        damping: 25,
-        stiffness: 180,
-      });
+      translateY.value = withTiming(CARD_MAX_HEIGHT, { duration: 200 });
       backdropOpacity.value = withTiming(0, { duration: 100 });
     }
   }, [visible]);
@@ -64,18 +56,11 @@ const FacilityCard: React.FC<FacilityCardProps> = ({ facility, visible, onDismis
     .onEnd((event) => {
       // Dismiss if dragged down significantly or with high velocity
       if (event.translationY > 100 || event.velocityY > 500) {
-        translateY.value = withSpring(CARD_MAX_HEIGHT, {
-          damping: 25,
-          stiffness: 180,
-        });
+        translateY.value = withTiming(CARD_MAX_HEIGHT, { duration: 200 });
         backdropOpacity.value = withTiming(0, { duration: 100 });
         runOnJS(onDismiss)();
       } else {
-        // Snap back to open position (at bottom)
-        translateY.value = withSpring(0, {
-          damping: 25,
-          stiffness: 180,
-        });
+        translateY.value = withTiming(0, { duration: 200 });
       }
     });
 
@@ -92,27 +77,21 @@ const FacilityCard: React.FC<FacilityCardProps> = ({ facility, visible, onDismis
   });
 
   const handleBackdropPress = () => {
-    translateY.value = withSpring(CARD_MAX_HEIGHT, {
-      damping: 25,
-      stiffness: 180,
-    });
+    translateY.value = withTiming(CARD_MAX_HEIGHT, { duration: 200 });
     backdropOpacity.value = withTiming(0, { duration: 100 });
     onDismiss();
   };
 
-  // Format opening hours for current day
   const getCurrentDayHours = () => {
     if (!facility.openingHours) return null;
-    
-    const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    const currentDay = days[new Date().getDay()];
-    const hours = facility.openingHours[currentDay];
-    
+
+    const hours = facility.openingHours[todayKey()];
+
     if (!hours || !hours.isOpen) {
       return "Closed today";
     }
-    
-    return `${hours.openTime} - ${hours.closeTime}`;
+
+    return `${formatTimeDisplay(hours.openTime)} - ${formatTimeDisplay(hours.closeTime)}`;
   };
 
   return (

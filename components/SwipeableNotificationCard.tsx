@@ -4,7 +4,6 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 
@@ -44,7 +43,7 @@ export default function SwipeableNotificationCard({
           runOnJS(onDismiss)();
         });
       } else {
-        translateX.value = withSpring(0, { damping: 20, stiffness: 200 });
+        translateX.value = withTiming(0, { duration: 150 });
       }
     });
 

@@ -1,6 +1,7 @@
 import { Facility, findClosestFacility } from "@/services/FacilityService";
 import { CreateEventFormData } from "@/schemas/event";
 import { Ionicons } from "@expo/vector-icons";
+import { getAuth } from "@react-native-firebase/auth";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
@@ -57,6 +58,16 @@ const FacilityOptions = () => {
         const closestFacility = await findClosestFacility(latitude, longitude);
 
         if (!closestFacility) {
+          router.replace({
+            pathname: "/(app)/(tabs)/(create)/confirm",
+            params: { eventData: eventData as string },
+          });
+          return;
+        }
+
+        // If the matched facility is the current user's own facility, skip booking
+        const currentUserId = getAuth().currentUser?.uid;
+        if (currentUserId && closestFacility.id === currentUserId) {
           router.replace({
             pathname: "/(app)/(tabs)/(create)/confirm",
             params: { eventData: eventData as string },

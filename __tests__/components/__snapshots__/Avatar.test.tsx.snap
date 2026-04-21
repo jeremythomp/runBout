@@ -1,0 +1,32 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`Avatar matches snapshot for initials avatar 1`] = `
+<View
+  style={
+    [
+      {
+        "height": 128,
+        "width": 128,
+      },
+      {
+        "alignItems": "center",
+        "backgroundColor": "#00B0FF",
+        "borderRadius": 64,
+        "justifyContent": "center",
+      },
+    ]
+  }
+>
+  <Text
+    style={
+      {
+        "color": "white",
+        "fontSize": 32,
+        "fontWeight": "bold",
+      }
+    }
+  >
+    JD
+  </Text>
+</View>
+`;

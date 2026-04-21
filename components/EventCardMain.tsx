@@ -256,11 +256,14 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
     const defaultIconColor = "#00B0FF";
 
     return (
-      <View className="mr-4 flex-row">
-        <TouchableOpacity onPress={() => onPress?.(event)} activeOpacity={0.8} className="flex-1">
-          <View 
-            className="h-[108] w-full rounded-xl border-2 bg-white p-3"
-            style={{ borderColor: borderColor || defaultBorderColor }}
+      <View className="flex-row">
+        <TouchableOpacity onPress={() => onPress?.(event)} activeOpacity={0.8} className="min-w-0 flex-1">
+          <View
+            className="h-[108] w-full rounded-xl border-2 bg-white px-3 py-3"
+            style={{
+              borderColor: borderColor || defaultBorderColor,
+              overflow: "hidden",
+            }}
           >
             {/* Top Section - Sport Icon and Date */}
             <View className="flex-row items-center justify-between">
@@ -270,77 +273,77 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
                 resizeMode="contain"
                 style={{ tintColor: iconColor || defaultIconColor }}
               />
-              <View className="flex items-center">
+              <View className="flex shrink-0 items-center">
                 <Text className="-mb-1 text-xs font-bold text-black">{month}</Text>
                 <Text className="text-2xl font-bold text-black">{day}</Text>
               </View>
             </View>
-            <View className="flex-row items-center justify-between">
-              <Text 
-                className="max-w-32 text-lg font-bold text-black"
-                numberOfLines={2}
-                ellipsizeMode="tail"
-              >
-                {event.name}
-              </Text>
-              <View>
-
-              {/* Time */}
-              <View className="flex-row items-center gap-x-1">
-                <Image
-                  source={require("@/assets/images/icons/sports/Runbout_Icons__Time.png")}
-                  resizeMode="contain"
-                  className="h-4 w-4"
-                  style={{ tintColor: iconColor || defaultIconColor }}
-                />
-                <Text className="text-sm text-black">{time}</Text>
-              </View>
-
-              {/* Location */}
-              <View className="flex-row items-center gap-x-1">
-                <Image
-                  source={require("@/assets/images/icons/sports/Runbout_Icons__MapView.png")}
-                  resizeMode="contain"
-                  className="h-4 w-4"
-                  style={{ tintColor: iconColor || defaultIconColor }}
-                />
-                <Text 
-                  className="max-w-32 text-sm text-black"
-                  numberOfLines={1}
+            {/* Second row: title | time+location | badge — flex children must shrink (minWidth:0) */}
+            <View className="mt-0.5 min-h-0 w-full flex-1 flex-row items-center">
+              <View className="min-w-0 flex-1 pr-1">
+                <Text
+                  className="text-lg font-bold text-black"
+                  numberOfLines={2}
                   ellipsizeMode="tail"
                 >
-                  {event.location.name}
+                  {event.name}
                 </Text>
               </View>
+
+              <View className="min-w-0 flex-1 px-1">
+                <View className="flex-row items-center gap-x-1">
+                  <Image
+                    source={require("@/assets/images/icons/sports/Runbout_Icons__Time.png")}
+                    resizeMode="contain"
+                    className="h-4 w-4 shrink-0"
+                    style={{ tintColor: iconColor || defaultIconColor }}
+                  />
+                  <Text className="shrink text-sm text-black" numberOfLines={1}>
+                    {time}
+                  </Text>
+                </View>
+                <View className="mt-0.5 flex-row items-center gap-x-1">
+                  <Image
+                    source={require("@/assets/images/icons/sports/Runbout_Icons__MapView.png")}
+                    resizeMode="contain"
+                    className="h-4 w-4 shrink-0"
+                    style={{ tintColor: iconColor || defaultIconColor }}
+                  />
+                  <Text
+                    className="min-w-0 flex-1 text-sm text-black"
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {event.location.name}
+                  </Text>
+                </View>
               </View>
 
-              {/* Participants or Spaces Left */}
-              <View className="mt-2">
+              {/* Participants or Spaces Left — fixed footprint so it never gets squeezed out */}
+              <View className="shrink-0 pl-1">
                 {showSpacesLeft && event.maxParticipants !== undefined && event.maxParticipants !== null ? (
-                  // Show Spaces Left when showSpacesLeft is true
-                  <View className="flex-row items-center gap-x-1">
-                    <View>
+                  <View className="flex-row items-center gap-x-0.5">
+                    <View className="shrink-0">
                       <Text className="text-[9px] font-semibold leading-tight text-black">Spaces</Text>
                       <Text className="text-[9px] font-semibold leading-tight text-black">Left</Text>
                     </View>
-                    <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
-                      <Text className="text-sm font-bold text-black">
+                    <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black bg-white">
+                      <Text className="text-sm font-bold text-black" numberOfLines={1}>
                         {Math.max(0, event.maxParticipants - (event.participants?.length || 0))}
                       </Text>
                     </View>
                   </View>
                 ) : (
-                  // Show Participants when showSpacesLeft is false or not applicable
                   <>
                     {loading ? (
                       <Text className="text-xs text-gray-500">...</Text>
                     ) : !event.participants || participants.length === 0 ? (
-                      <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
+                      <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black bg-white">
                         <Text className="text-sm font-bold text-black">0</Text>
                       </View>
                     ) : (
-                      <View className="h-8 w-8 items-center justify-center rounded-full border border-black bg-white">
-                        <Text className="text-sm font-bold text-black">
+                      <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black bg-white">
+                        <Text className="text-sm font-bold text-black" numberOfLines={1}>
                           +{event.participants.length}
                         </Text>
                       </View>
@@ -372,22 +375,6 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
               />
             </TouchableOpacity>
 
-            {/* Poll Icon (Button) */}
-            <TouchableOpacity
-              onPress={handlePollPress}
-              activeOpacity={0.7}
-              className="items-center justify-center"
-            >
-              <Image
-                source={require("@/assets/images/icons/sports/Runbout_Icons__Poll.png")}
-                resizeMode="contain"
-                style={{
-                  width: 22,
-                  height: 20,
-                  tintColor: iconColor || defaultIconColor,
-                }}
-              />
-            </TouchableOpacity>
           </View>
         )}
       </View>

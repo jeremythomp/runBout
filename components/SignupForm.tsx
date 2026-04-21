@@ -1,6 +1,7 @@
 import { SignupFormData, signupSchema } from "@/schemas/auth";
 import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
 import { getSocialIcon } from "@/utils/icons";
+import { DEFAULT_NOTIFICATION_PREFERENCES } from "@/utils/notificationPreferences";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, getAuth, GoogleAuthProvider, signInWithCredential, updateProfile } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
@@ -17,8 +18,6 @@ import {
     View,
 } from "react-native";
 import { TextInput } from "react-native-gesture-handler";
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
-import SocialCard from "./SocialCard";
 
 
 const mapFirebaseAuthError = (code?: string): string => {
@@ -108,6 +107,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
         onboardingCompleted: false,
         selectedSports: [],
         friends: [],
+        notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -238,14 +238,8 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
   };
 
   return (
-    <KeyboardAwareScrollView
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingBottom: 40 }}
-      extraScrollHeight={20}
-      enableOnAndroid
-    >
-        <View className="gap-y-4">
+    <>
+    <View className="gap-y-4">
           <View className="flex-row items-center gap-x-2">
             <Controller
               control={control}
@@ -464,64 +458,35 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
           </View>
 
           {/* Social Sign Up */}
-          <View className="flex-row items-center justify-between gap-x-4">
-            <TouchableOpacity
-              onPress={handleGoogleSignUp}
-              disabled={googleLoading}
-              style={{
-                width: 94,
-                height: 82,
-                backgroundColor: googleLoading ? '#f0f0f0' : '#ffffff',
-                borderRadius: 12,
-                justifyContent: 'center',
-                alignItems: 'center',
-                shadowColor: '#000',
-                shadowOffset: {
-                  width: 0,
-                  height: 2,
-                },
-                shadowOpacity: 0.1,
-                shadowRadius: 3.84,
-                elevation: 5,
-              }}
-              activeOpacity={0.7}
-            >
-              <View className="flex-row items-center justify-center">
-                <Image
-                  source={getSocialIcon('google')}
-                  style={{
-                    width: 32,
-                    height: 32,
-                    opacity: googleLoading ? 0.5 : 1,
-                  }}
-                  resizeMode="contain"
-                />
-              </View>
-            </TouchableOpacity>
-            
-            <SocialCard
-              icon={
-                <Image
-                  source={getSocialIcon('facebook')}
-                  style={{
-                    width: 32,
-                    height: 32,
-                    opacity: googleLoading ? 0.5 : 1,
-                  }}
-                  resizeMode="contain"
-                />
-              }
-              onPress={() => {}}
-             
+          <TouchableOpacity
+            onPress={handleGoogleSignUp}
+            disabled={googleLoading}
+            className="mb-4 h-12 w-full flex-row items-center justify-center rounded-xl"
+            style={{
+              backgroundColor: googleLoading ? '#f0f0f0' : '#ffffff',
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.1,
+              shadowRadius: 3.84,
+              elevation: 5,
+            }}
+            activeOpacity={0.7}
+          >
+            <Image
+              source={getSocialIcon('google')}
+              style={{ width: 24, height: 24, opacity: googleLoading ? 0.5 : 1 }}
+              resizeMode="contain"
             />
-          </View>
-        </View>
-      {/* Terms and Conditions Modal */}
-      <TermsAndConditionsModal
-        visible={termsModalVisible}
-        onClose={() => setTermsModalVisible(false)}
-      />
-    </KeyboardAwareScrollView>
+            <Text className="ml-3 text-base font-semibold text-gray-700">
+              {googleLoading ? 'Signing in...' : 'Sign in with Google'}
+            </Text>
+          </TouchableOpacity>
+    </View>
+    <TermsAndConditionsModal
+      visible={termsModalVisible}
+      onClose={() => setTermsModalVisible(false)}
+    />
+    </>
   );
 };
 

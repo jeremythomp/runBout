@@ -1,0 +1,275 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`SignupForm matches snapshot 1`] = `
+<View
+  className="gap-y-4"
+>
+  <View
+    className="flex-row items-center gap-x-2"
+  >
+    <View
+      className="flex-1"
+    >
+      <TextInput
+        autoCapitalize="words"
+        className="rounded-lg bg-white px-4 py-3 text-gray-900"
+        onChangeText={[Function]}
+        placeholder="Enter first name"
+        placeholderTextColor="#9CA3AF"
+        value=""
+      />
+    </View>
+    <View
+      className="flex-1"
+    >
+      <TextInput
+        autoCapitalize="words"
+        className="rounded-lg bg-white px-4 py-3 text-gray-900"
+        onChangeText={[Function]}
+        placeholder="Enter last name"
+        placeholderTextColor="#9CA3AF"
+        value=""
+      />
+    </View>
+  </View>
+  <View
+    className="flex-row items-center gap-x-2"
+  >
+    <View
+      className="flex-1"
+    >
+      <TextInput
+        className="rounded-lg bg-white px-4 py-3 text-gray-900"
+        keyboardType="numeric"
+        maxLength={2}
+        onChangeText={[Function]}
+        placeholder="DD"
+        placeholderTextColor="#9CA3AF"
+        value=""
+      />
+    </View>
+    <View
+      className="flex-1"
+    >
+      <TextInput
+        className="rounded-lg bg-white px-4 py-3 text-gray-900"
+        keyboardType="numeric"
+        maxLength={2}
+        onChangeText={[Function]}
+        placeholder="MM"
+        placeholderTextColor="#9CA3AF"
+        value=""
+      />
+    </View>
+    <View
+      className="flex-1"
+    >
+      <TextInput
+        className="rounded-lg bg-white px-4 py-3 text-gray-900"
+        keyboardType="numeric"
+        maxLength={4}
+        onChangeText={[Function]}
+        placeholder="YYYY"
+        placeholderTextColor="#9CA3AF"
+        value=""
+      />
+    </View>
+  </View>
+  <View>
+    <TextInput
+      autoCapitalize="none"
+      className="rounded-lg bg-white px-4 py-3 text-gray-900"
+      keyboardType="email-address"
+      onChangeText={[Function]}
+      placeholder="Enter email"
+      placeholderTextColor="#9CA3AF"
+      value=""
+    />
+  </View>
+  <View>
+    <TextInput
+      className="rounded-lg bg-white px-4 py-3 text-gray-900"
+      onChangeText={[Function]}
+      placeholder="Enter password"
+      placeholderTextColor="#9CA3AF"
+      secureTextEntry={true}
+      value=""
+    />
+  </View>
+  <View>
+    <TextInput
+      className="rounded-lg bg-white px-4 py-3 text-gray-900"
+      onChangeText={[Function]}
+      placeholder="Confirm password"
+      placeholderTextColor="#9CA3AF"
+      secureTextEntry={true}
+      value=""
+    />
+  </View>
+  <View
+    className="mt-2"
+  >
+    <Text
+      className="text-center text-sm text-gray-600"
+    >
+      By signing up you are agreeing to our
+       
+      <View
+        accessibilityState={
+          {
+            "busy": undefined,
+            "checked": undefined,
+            "disabled": undefined,
+            "expanded": undefined,
+            "selected": undefined,
+          }
+        }
+        accessibilityValue={
+          {
+            "max": undefined,
+            "min": undefined,
+            "now": undefined,
+            "text": undefined,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        focusable={true}
+        onClick={[Function]}
+        onResponderGrant={[Function]}
+        onResponderMove={[Function]}
+        onResponderRelease={[Function]}
+        onResponderTerminate={[Function]}
+        onResponderTerminationRequest={[Function]}
+        onStartShouldSetResponder={[Function]}
+        style={
+          {
+            "opacity": 1,
+          }
+        }
+      >
+        <Text
+          className="text-blue-600 underline"
+        >
+          Terms of Service.
+        </Text>
+      </View>
+    </Text>
+  </View>
+  <View
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": false,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    collapsable={false}
+    focusable={true}
+    onClick={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+    style={
+      {
+        "opacity": 1,
+      }
+    }
+  >
+    <Text
+      className="text-center text-lg font-semibold text-white"
+    >
+      Sign Up
+    </Text>
+  </View>
+  <View
+    className="my-4 flex-row items-center"
+  >
+    <View
+      className="h-px flex-1 bg-gray-300"
+    />
+    <Text
+      className="mx-3 text-gray-600"
+    >
+      Or continue with
+    </Text>
+    <View
+      className="h-px flex-1 bg-gray-300"
+    />
+  </View>
+  <View
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": false,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    collapsable={false}
+    focusable={true}
+    onClick={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+    style={
+      {
+        "backgroundColor": "#ffffff",
+        "elevation": 5,
+        "opacity": 1,
+        "shadowColor": "#000",
+        "shadowOffset": {
+          "height": 2,
+          "width": 0,
+        },
+        "shadowOpacity": 0.1,
+        "shadowRadius": 3.84,
+      }
+    }
+  >
+    <Image
+      resizeMode="contain"
+      source="google-social-icon"
+      style={
+        {
+          "height": 24,
+          "opacity": 1,
+          "width": 24,
+        }
+      }
+    />
+    <Text
+      className="ml-3 text-base font-semibold text-gray-700"
+    >
+      Sign in with Google
+    </Text>
+  </View>
+</View>
+`;

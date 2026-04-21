@@ -25,6 +25,12 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { openingHoursSchema, OpeningHoursFormData, DaySchedule } from "@/schemas/facility";
 import { useUserStore } from "@/stores/userStore";
+import {
+  canonicalize,
+  formatTimeDisplay,
+  normalizeOpeningHours,
+  parseTimeToMinutes,
+} from "@/utils/openingHours";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -55,13 +61,15 @@ export default function OpeningHoursEditModal({
   const slideOffset = useSharedValue(SCREEN_HEIGHT);
 
   const defaultSchedule = DAYS.reduce((acc, day) => {
-    acc[day] = { isOpen: false, openTime: "09:00 AM", closeTime: "05:00 PM" };
+    acc[day] = { isOpen: false, openTime: "09:00", closeTime: "17:00" };
     return acc;
   }, {} as Record<string, DaySchedule>);
 
   const { control, handleSubmit, setValue, watch, reset } = useForm<OpeningHoursFormData>({
     resolver: zodResolver(openingHoursSchema),
-    defaultValues: initialData || defaultSchedule,
+    defaultValues: (initialData
+      ? normalizeOpeningHours(initialData)
+      : defaultSchedule) as OpeningHoursFormData,
   });
 
   const schedule = watch();
@@ -85,7 +93,7 @@ export default function OpeningHoursEditModal({
 
   useEffect(() => {
     if (visible && initialData) {
-      reset(initialData);
+      reset(normalizeOpeningHours(initialData) as OpeningHoursFormData);
     }
   }, [visible, initialData, reset]);
 
@@ -98,41 +106,32 @@ export default function OpeningHoursEditModal({
     transform: [{ translateY: slideOffset.value }],
   }));
 
-  const formatTime = (date: Date): string => {
-    const hours = date.getHours();
-    const minutes = date.getMinutes();
-    const ampm = hours >= 12 ? "PM" : "AM";
-    const formattedHours = hours % 12 || 12;
-    const formattedMinutes = minutes < 10 ? `0${minutes}` : minutes;
-    return `${formattedHours}:${formattedMinutes} ${ampm}`;
-  };
-
   const parseTime = (timeStr: string): Date => {
-    const [time, period] = timeStr.split(" ");
-    const [hours, minutes] = time.split(":").map(Number);
+    const minutes = parseTimeToMinutes(timeStr) ?? 9 * 60;
     const date = new Date();
-    let hour24 = hours;
-    if (period === "PM" && hours !== 12) hour24 += 12;
-    if (period === "AM" && hours === 12) hour24 = 0;
-    date.setHours(hour24, minutes, 0, 0);
+    date.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
     return date;
   };
 
+  const getDay = (day: string): DaySchedule =>
+    (schedule as unknown as Record<string, DaySchedule>)[day];
+
   const toggleDay = (day: string) => {
-    const currentSchedule = schedule[day];
+    const currentSchedule = getDay(day);
     setValue(`${day}.isOpen` as any, !currentSchedule.isOpen);
   };
 
   const openTimePicker = (day: string, type: "open" | "close") => {
     setCurrentPickerDay(day);
     setCurrentPickerType(type);
-    const timeStr = type === "open" ? schedule[day].openTime : schedule[day].closeTime;
+    const dayData = getDay(day);
+    const timeStr = type === "open" ? dayData.openTime : dayData.closeTime;
     setTempTime(parseTime(timeStr));
     setShowTimePicker(true);
   };
 
   const updateTime = (time: Date) => {
-    const timeStr = formatTime(time);
+    const timeStr = canonicalize(time);
     const timeField = currentPickerType === "open" ? "openTime" : "closeTime";
     setValue(`${currentPickerDay}.${timeField}` as any, timeStr);
   };
@@ -156,7 +155,7 @@ export default function OpeningHoursEditModal({
 
       const db = getFirestore();
       await updateDoc(doc(db, "users", user.uid), {
-        openingHours: data,
+        openingHours: normalizeOpeningHours(data),
         updatedAt: new Date(),
       });
 
@@ -174,7 +173,7 @@ export default function OpeningHoursEditModal({
   };
 
   const renderDayRow = (day: string) => {
-    const dayData = schedule[day];
+    const dayData = getDay(day);
 
     return (
       <View key={day}>
@@ -206,7 +205,7 @@ export default function OpeningHoursEditModal({
                 hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
               >
                 <View className="items-center justify-center rounded-full border border-[#00B0FF] bg-gray-100 px-3 py-1">
-                  <Text className="text-xs font-medium text-gray-800">{dayData.openTime}</Text>
+                  <Text className="text-xs font-medium text-gray-800">{formatTimeDisplay(dayData.openTime)}</Text>
                 </View>
               </TouchableOpacity>
               <Text className="mx-2 text-xs text-gray-600">-</Text>
@@ -215,7 +214,7 @@ export default function OpeningHoursEditModal({
                 hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
               >
                 <View className="items-center justify-center rounded-full border border-[#00B0FF] bg-gray-100 px-3 py-1">
-                  <Text className="text-xs font-medium text-gray-800">{dayData.closeTime}</Text>
+                  <Text className="text-xs font-medium text-gray-800">{formatTimeDisplay(dayData.closeTime)}</Text>
                 </View>
               </TouchableOpacity>
             </View>

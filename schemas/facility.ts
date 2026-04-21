@@ -1,3 +1,4 @@
+import { canonicalize, parseTimeToMinutes } from "@/utils/openingHours";
 import { z } from "zod";
 
 // Facility Basic Info
@@ -65,10 +66,21 @@ export const facilityContactInfoSchema = z.object({
   email: z.string().email("Valid email is required"),
 });
 
+/**
+ * Accepts any time string parseable by parseTimeToMinutes (24-hour or
+ * 12-hour AM/PM) and stores it canonicalized as 24-hour "HH:MM".
+ */
+const timeString = z
+  .string()
+  .refine((v) => parseTimeToMinutes(v) !== null, {
+    message: "Invalid time format",
+  })
+  .transform((v) => canonicalize(v));
+
 export const dayScheduleSchema = z.object({
   isOpen: z.boolean(),
-  openTime: z.string(),
-  closeTime: z.string(),
+  openTime: timeString,
+  closeTime: timeString,
 });
 
 export const openingHoursSchema = z.object({

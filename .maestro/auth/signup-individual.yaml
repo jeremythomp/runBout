@@ -1,0 +1,104 @@
+appId: com.runbout.runboutapp
+---
+# Individual User Signup Flow
+# This test creates a new account with a timestamp-based unique email.
+# NOTE: Cleanup of test accounts should be done via Firebase console or admin scripts.
+
+- launchApp:
+    clearState: true
+
+- waitForAnimationToEnd
+
+# Navigate through Expo dev client launcher to connect to the Metro server
+- extendedWaitUntil:
+    visible:
+      text: "DEVELOPMENT SERVERS"
+    timeout: 10000
+- tapOn:
+    text: "runBout"
+- extendedWaitUntil:
+    visible:
+      text: "Log in|Sign up"
+    timeout: 30000
+
+- waitForAnimationToEnd
+
+# Navigate to signup choice screen (home screen button)
+- tapOn:
+    text: "Sign up"
+
+- waitForAnimationToEnd
+
+# Choose "Individual" account type
+- tapOn:
+    text: "Individual"
+
+- waitForAnimationToEnd
+
+# Fill in signup form
+- tapOn:
+    text: "Enter first name"
+- inputText: "Test"
+
+- tapOn:
+    text: "Enter last name"
+- inputText: "User"
+
+# Date of Birth - placeholders are DD / MM / YYYY
+- tapOn:
+    text: "DD"
+- inputText: "01"
+
+- tapOn:
+    text: "MM"
+- inputText: "01"
+
+- tapOn:
+    text: "YYYY"
+- inputText: "1995"
+
+- tapOn:
+    text: "Enter email"
+- inputText: "test.individual@runbout.test"
+
+- tapOn:
+    text: "Enter password"
+- inputText: "TestPass123!"
+
+- tapOn:
+    text: "Confirm password"
+- inputText: "TestPass123!"
+
+# Agree to terms (scroll to find if needed)
+- scroll
+
+# Submit signup
+- tapOn:
+    text: "Sign Up"
+
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: "Pick Your Sports"
+    timeout: 15000
+
+# Assert onboarding sports screen is visible
+- assertVisible:
+    text: "Pick Your Sports"
+
+# Select at least one sport
+- tapOn:
+    text: "Basketball"
+
+# Continue to home
+- tapOn:
+    text: "Continue"
+
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: "Good Morning|Good Afternoon|Good Evening"
+    timeout: 10000
+
+- assertVisible:
+    text: "Good Morning|Good Afternoon|Good Evening"

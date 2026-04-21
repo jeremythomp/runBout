@@ -1,0 +1,70 @@
+appId: com.runbout.runboutapp
+---
+# Tab Navigation Flow (Individual User)
+# Verifies all 5 tabs are accessible and render expected content.
+# Prerequisites: Logged in as an individual user with onboarding complete.
+
+- launchApp:
+    clearState: false
+
+- waitForAnimationToEnd
+
+# Verify Home tab (default)
+- assertVisible:
+    text: "Good Morning|Good Afternoon|Good Evening"
+
+# Navigate to Map tab
+- tapOn:
+    text: "Map"
+
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: "Your Events|Community Events|Facilities"
+    timeout: 8000
+- assertVisible:
+    text: "Your Events|Community Events|Facilities"
+
+# Navigate to Create tab
+- tapOn:
+    text: "Create"
+
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: "Event Name|Add Event"
+    timeout: 8000
+- assertVisible:
+    text: "Event Name|Add Event"
+
+# Navigate to Events tab
+- tapOn:
+    text: "Events"
+
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: "Upcoming|Created Events|Find Events"
+    timeout: 8000
+- assertVisible:
+    text: "Upcoming|Created Events|Find Events"
+
+# Navigate to Settings tab
+- tapOn:
+    text: "Settings"
+
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: "Settings|Account|Preferences"
+    timeout: 8000
+- assertVisible:
+    text: "Settings|Account|Preferences"
+
+# Return to Home
+- tapOn:
+    text: "Home"
+
+- waitForAnimationToEnd
+- assertVisible:
+    text: "Good Morning|Good Afternoon|Good Evening"

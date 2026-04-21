@@ -2,7 +2,8 @@ import EventCardMain from "@/components/EventCardMain";
 import { useLastCreatedEvent } from "@/stores/eventStore";
 import { router, useLocalSearchParams } from "expo-router";
 import React from 'react';
-import { Dimensions, Image, ImageBackground, SafeAreaView, StatusBar, Text, TouchableOpacity, View } from 'react-native';
+import { Dimensions, Image, ImageBackground, StatusBar, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 const EventCreated = () => {
   const { width, height } = Dimensions.get("window");
@@ -79,7 +80,7 @@ const EventCreated = () => {
               console.error("Navigation error:", error);
             }
           }}>
-            <Image source={require("@/assets/images/icons/sports/Runbout_Icons__Create .png")} 
+            <Image source={require("@/assets/images/icons/sports/Runbout_Icons__Create.png")} 
             className="h-10 w-10"
             resizeMode="contain"
             tintColor="#00B0FF"

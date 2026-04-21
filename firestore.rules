@@ -1,19 +1,65 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Users collection - users can read/write their own document
+
+    // --- users/{userId}: block self-granted platform admin / facility escalation ---
+    function userClaimsFacilityInRequest() {
+      let d = request.resource.data;
+      return d.keys().hasAny(['isFacility']) && d.isFacility == true;
+    }
+
+    function userCreatePrivilegeFieldsOk() {
+      let d = request.resource.data;
+      let hasPlatformAdmin =
+        d.keys().hasAny(['isPlatformAdmin']) && d.isPlatformAdmin == true;
+      // Facility signup sets isFacility + accountType "facility" in one create; individuals must not.
+      let facilityOk =
+        !userClaimsFacilityInRequest()
+        || (d.keys().hasAny(['accountType']) && d.accountType == 'facility');
+      return !hasPlatformAdmin && facilityOk;
+    }
+
+    function userUpdatePrivilegeEscalation() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let wasPlatformAdmin =
+        before.keys().hasAny(['isPlatformAdmin']) && before.isPlatformAdmin == true;
+      let nowPlatformAdmin =
+        after.keys().hasAny(['isPlatformAdmin']) && after.isPlatformAdmin == true;
+      let becomingPlatformAdmin = nowPlatformAdmin && !wasPlatformAdmin;
+
+      let wasFacility =
+        before.keys().hasAny(['isFacility']) && before.isFacility == true;
+      let nowFacility =
+        after.keys().hasAny(['isFacility']) && after.isFacility == true;
+      let becomingFacility = nowFacility && !wasFacility;
+
+      return becomingPlatformAdmin || becomingFacility;
+    }
+
     match /users/{userId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && userCreatePrivilegeFieldsOk();
+      allow update: if request.auth != null
+        && request.auth.uid == userId
+        && !userUpdatePrivilegeEscalation();
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     // Events collection - authenticated users can read all, write their own
     match /events/{eventId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null;
-      allow update, delete: if request.auth != null && 
-        (resource.data.organizerId == request.auth.uid || 
-         request.auth.uid in resource.data.participants);
+      allow update: if request.auth != null && (
+        resource.data.createdByUserId == request.auth.uid ||
+        request.auth.uid in resource.data.participants ||
+        (resource.data.pendingInviteUserIds != null &&
+         request.auth.uid in resource.data.pendingInviteUserIds)
+      );
+      allow delete: if request.auth != null &&
+        resource.data.createdByUserId == request.auth.uid;
     }
 
     // Notifications collection - users can only read/write their own notifications
@@ -23,6 +69,20 @@ service cloud.firestore {
       allow create: if request.auth != null;
       allow update, delete: if request.auth != null && 
         resource.data.userId == request.auth.uid;
+    }
+
+    // Follows collection - a follow doc's id is `${followerId}_${followedUserId}`.
+    // Anyone signed-in may read (for follower counts / fan-out), but a user may
+    // only create or delete their own follow edge.
+    match /follows/{followId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.followerId == request.auth.uid
+        && request.resource.data.followerId != request.resource.data.followedUserId
+        && followId == request.resource.data.followerId + '_' + request.resource.data.followedUserId;
+      allow delete: if request.auth != null
+        && resource.data.followerId == request.auth.uid;
+      allow update: if false;
     }
 
     // Default rule for other collections

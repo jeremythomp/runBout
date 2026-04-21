@@ -1,5 +1,5 @@
 import { getUserWelcomeData } from '@/utils/userHelpers';
-import { getAuth } from '@react-native-firebase/auth';
+import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth';
 import { useEffect, useState } from 'react';
 
 interface UserWelcomeData {
@@ -21,7 +21,7 @@ export const useUserWelcome = () => {
 
   useEffect(() => {
     const auth = getAuth();
-    const unsubscribe = auth.onAuthStateChanged((user) => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
       const data = getUserWelcomeData(user);
       setWelcomeData(data);
     });

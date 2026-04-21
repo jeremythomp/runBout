@@ -4,7 +4,6 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withTiming,
-  withSpring,
   Easing,
   interpolate,
 } from "react-native-reanimated";
@@ -39,10 +38,9 @@ export default function FacilityProfileSection({
 
   useEffect(() => {
     const targetValue = isExpanded ? 1 : 0;
-    progress.value = withSpring(targetValue, {
-      damping: 20,
-      stiffness: 200,
-      mass: 0.5,
+    progress.value = withTiming(targetValue, {
+      duration: 200,
+      easing: Easing.bezier(0.4, 0, 0.2, 1),
     });
     contentOpacity.value = withTiming(targetValue, {
       duration: 200,

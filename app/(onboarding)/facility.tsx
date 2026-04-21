@@ -1,4 +1,10 @@
 import { facilityOnboardingStep1Schema } from "@/schemas/auth";
+import {
+  canonicalize,
+  formatTimeDisplay,
+  normalizeOpeningHours,
+  parseTimeToMinutes,
+} from "@/utils/openingHours";
 import { AntDesign } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -14,7 +20,6 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   Text,
@@ -22,6 +27,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 const FacilityOnboarding = () => {
   const [facilityName, setFacilityName] = useState("");
@@ -42,14 +48,13 @@ const FacilityOnboarding = () => {
     defaultValues: {
       description: "",
       openingHours: {
-        Sunday: { isOpen: false, openTime: "07:00 AM", closeTime: "10:00 PM" },
-        Monday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-        Tuesday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-        Wednesday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-        Thursday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-        Friday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-        Saturday: { isOpen: true, openTime: "07:00 AM", closeTime: "10:00 PM" },
-        "Bank Holidays": { isOpen: false, openTime: "07:00 AM", closeTime: "10:00 PM" },
+        Sunday: { isOpen: false, openTime: "07:00", closeTime: "22:00" },
+        Monday: { isOpen: true, openTime: "07:00", closeTime: "22:00" },
+        Tuesday: { isOpen: true, openTime: "07:00", closeTime: "22:00" },
+        Wednesday: { isOpen: true, openTime: "07:00", closeTime: "22:00" },
+        Thursday: { isOpen: true, openTime: "07:00", closeTime: "22:00" },
+        Friday: { isOpen: true, openTime: "07:00", closeTime: "22:00" },
+        Saturday: { isOpen: true, openTime: "07:00", closeTime: "22:00" },
       },
     },
     mode: "onChange",
@@ -76,7 +81,8 @@ const FacilityOnboarding = () => {
               setValue("description", userData.description);
             }
             if (userData?.openingHours) {
-              setValue("openingHours", userData.openingHours);
+              const normalized = normalizeOpeningHours(userData.openingHours);
+              setValue("openingHours", normalized as never);
             }
           }
         }
@@ -89,35 +95,23 @@ const FacilityOnboarding = () => {
   }, [setValue]);
 
   const toggleDay = (day: string) => {
-    const currentSchedule = watch("openingHours");
-    setValue(`openingHours.${day}.isOpen`, !currentSchedule[day].isOpen);
+    const currentSchedule = watch("openingHours") as Record<string, { isOpen: boolean }>;
+    setValue(
+      `openingHours.${day}.isOpen` as never,
+      !currentSchedule[day].isOpen as never,
+    );
   };
 
-  // Convert time string (e.g., "07:00 AM") to Date object
   const parseTime = (timeStr: string): Date => {
-    const [time, period] = timeStr.split(" ");
-    const [hours, minutes] = time.split(":");
-    let hour24 = parseInt(hours);
-    if (period === "PM" && hour24 !== 12) hour24 += 12;
-    if (period === "AM" && hour24 === 12) hour24 = 0;
-    
+    const minutes = parseTimeToMinutes(timeStr) ?? 7 * 60;
     const date = new Date();
-    date.setHours(hour24, parseInt(minutes), 0);
+    date.setHours(Math.floor(minutes / 60), minutes % 60, 0);
     return date;
   };
 
-  // Convert Date to time string (e.g., "07:00 AM")
-  const formatTime = (date: Date): string => {
-    let hours = date.getHours();
-    const minutes = date.getMinutes();
-    const period = hours >= 12 ? "PM" : "AM";
-    hours = hours % 12 || 12;
-    return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")} ${period}`;
-  };
-
-  // Open time picker
   const openTimePicker = (day: string, type: "open" | "close") => {
-    const timeStr = schedule[day][type === "open" ? "openTime" : "closeTime"];
+    const daySchedule = (schedule as Record<string, { openTime: string; closeTime: string }>)[day];
+    const timeStr = daySchedule[type === "open" ? "openTime" : "closeTime"];
     setTempTime(parseTime(timeStr));
     setCurrentPickerDay(day);
     setCurrentPickerType(type);
@@ -140,9 +134,12 @@ const FacilityOnboarding = () => {
   };
 
   const updateTime = (time: Date) => {
-    const timeStr = formatTime(time);
+    const timeStr = canonicalize(time);
     const timeField = currentPickerType === "open" ? "openTime" : "closeTime";
-    setValue(`openingHours.${currentPickerDay}.${timeField}`, timeStr);
+    setValue(
+      `openingHours.${currentPickerDay}.${timeField}` as never,
+      timeStr as never,
+    );
   };
 
   const handleConfirmTime = () => {
@@ -160,7 +157,7 @@ const FacilityOnboarding = () => {
         const db = getFirestore();
         await updateDoc(doc(db, "users", user.uid), {
           description: data.description || "",
-          openingHours: data.openingHours,
+          openingHours: normalizeOpeningHours(data.openingHours),
           onboardingStep: 1, // First step completed
         });
 
@@ -175,7 +172,7 @@ const FacilityOnboarding = () => {
   };
 
   const renderDayRow = (day: string) => {
-    const dayData = schedule[day];
+    const dayData = (schedule as Record<string, { isOpen: boolean; openTime: string; closeTime: string }>)[day];
 
     return (
       <View key={day}>
@@ -207,7 +204,7 @@ const FacilityOnboarding = () => {
                 hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
               >
                 <View className="items-center justify-center rounded-full border border-[#00B0FF] bg-[#22272D] px-3.5 py-1">
-                  <Text className="text-[10px] text-white">{dayData.openTime}</Text>
+                  <Text className="text-[10px] text-white">{formatTimeDisplay(dayData.openTime)}</Text>
                 </View>
               </TouchableOpacity>
               <Text className="mx-1 text-[10px] text-white">-</Text>
@@ -216,7 +213,7 @@ const FacilityOnboarding = () => {
                 hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
               >
                 <View className="items-center justify-center rounded-full border border-[#00B0FF] bg-[#22272D] px-3.5 py-1">
-                  <Text className="text-[10px] text-white">{dayData.closeTime}</Text>
+                  <Text className="text-[10px] text-white">{formatTimeDisplay(dayData.closeTime)}</Text>
                 </View>
               </TouchableOpacity>
             </View>
@@ -248,13 +245,19 @@ const FacilityOnboarding = () => {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          {/* Back Arrow */}
-          <View className="px-6 pt-3">
+          {/* Navigation row: back arrow left, close X right */}
+          <View className="flex-row items-center justify-between px-6 pt-3">
             <TouchableOpacity
               onPress={() => router.push("/(auth)/signupFacility")}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <AntDesign name="arrowleft" size={15} color="white" />
+              <AntDesign name="arrow-left" size={15} color="white" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => router.replace("/(auth)")}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <AntDesign name="close" size={15} color="white" />
             </TouchableOpacity>
           </View>
 
@@ -274,8 +277,10 @@ const FacilityOnboarding = () => {
 
           {/* Title */}
           <View className="mb-6 px-6">
-            <Text className="text-center text-2xl font-semibold text-white">
-              Tell us more about{'\n'}
+            <Text className="text-center text-2xl font-normal text-white">
+              Tell us more about
+            </Text>
+            <Text className="text-center text-2xl font-bold text-white">
               {facilityName || "Your Facility"}
             </Text>
           </View>
@@ -321,9 +326,6 @@ const FacilityOnboarding = () => {
               
               {/* Monday to Saturday */}
               {days.map(day => renderDayRow(day))}
-
-              {/* Bank Holidays */}
-              {renderDayRow("Bank Holidays")}
             </View>
           </View>
 
