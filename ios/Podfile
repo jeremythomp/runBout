@@ -1,5 +1,5 @@
 # Set by expo-router. This enables Fabric-only features from react-native-screens
-ENV['RNS_GAMMA_ENABLED'] ||= '1'
+ENV['RNS_GAMMA_ENABLED'] = '0'
 require File.join(File.dirname(`node --print "require.resolve('expo/package.json')"`), "scripts/autolinking")
 require File.join(File.dirname(`node --print "require.resolve('react-native/package.json')"`), "scripts/react_native_pods")
 
@@ -61,5 +61,18 @@ target 'runBout' do
       :mac_catalyst_enabled => false,
       :ccache_enabled => ccache_enabled?(podfile_properties),
     )
+
+    # Avoid EAS/Xcode failing the archive when a pod hits -Wdeprecated-declarations (or other warnings) as errors.
+    # Also pin pods to Swift 5 language mode with minimal strict-concurrency checking so that
+    # RN/Expo libraries that haven't finished their Swift 6 actor-isolation migration (react-native-screens
+    # gamma, expo-splash-screen, expo-linking, etc.) still build under Xcode 16+/Swift 6 default.
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |cfg|
+        cfg.build_settings['GCC_TREAT_WARNINGS_AS_ERRORS'] = 'NO'
+        cfg.build_settings['SWIFT_TREAT_WARNINGS_AS_ERRORS'] = 'NO'
+        cfg.build_settings['SWIFT_VERSION'] = '5.0'
+        cfg.build_settings['SWIFT_STRICT_CONCURRENCY'] = 'minimal'
+      end
+    end
   end
 end
