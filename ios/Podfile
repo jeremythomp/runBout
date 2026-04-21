@@ -63,14 +63,15 @@ target 'runBout' do
     )
 
     # Avoid EAS/Xcode failing the archive when a pod hits -Wdeprecated-declarations (or other warnings) as errors.
-    # Also pin pods to Swift 5 language mode with minimal strict-concurrency checking so that
-    # RN/Expo libraries that haven't finished their Swift 6 actor-isolation migration (react-native-screens
-    # gamma, expo-splash-screen, expo-linking, etc.) still build under Xcode 16+/Swift 6 default.
+    # Pin most pods to Swift 5 + minimal strict-concurrency so RN/Expo libraries that haven't finished their
+    # Swift 6 migration still build. ExpoModulesCore is exempt: it uses Swift 6 @MainActor protocol conformances
+    # (EAS compiles with -swift-version 5 for that target otherwise => unknown attribute 'MainActor').
+    swift6_targets = ['ExpoModulesCore']
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |cfg|
         cfg.build_settings['GCC_TREAT_WARNINGS_AS_ERRORS'] = 'NO'
         cfg.build_settings['SWIFT_TREAT_WARNINGS_AS_ERRORS'] = 'NO'
-        cfg.build_settings['SWIFT_VERSION'] = '5.0'
+        cfg.build_settings['SWIFT_VERSION'] = swift6_targets.include?(target.name) ? '6.0' : '5.0'
         cfg.build_settings['SWIFT_STRICT_CONCURRENCY'] = 'minimal'
       end
     end
