@@ -50,6 +50,9 @@ export class ImageUploadService {
         throw new Error('No authenticated user found');
       }
 
+      // Force-refresh token so Storage rules see the latest custom claims.
+      await user.getIdToken(true);
+
       const storage = getStorage();
       const storageRef = ref(storage, `${path}/${user.uid}_${Date.now()}.jpg`);
       await putFile(storageRef, uri);

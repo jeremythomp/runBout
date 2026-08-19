@@ -143,6 +143,10 @@ async function main() {
 
   await db.collection("users").doc(uid).set(userDoc, { merge: true });
   console.log(`✅ Firestore users/${uid} updated with isPlatformAdmin: true`);
+
+  await auth.setCustomUserClaims(uid, { isPlatformAdmin: true });
+  console.log(`✅ Auth custom claim isPlatformAdmin: true set for ${uid}`);
+
   console.log("\nYou can sign in in the app with this email and password.\n");
 }
 

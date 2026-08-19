@@ -1,4 +1,5 @@
 import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
@@ -178,6 +179,120 @@ export const onEventCreated = onDocumentCreated(
   }
 );
 
+/** Returns true when two time windows overlap: [aStart, aEnd) ∩ [bStart, bEnd) ≠ ∅ */
+function slotsOverlap(
+  aStart: FirebaseFirestore.Timestamp | null,
+  aEnd: FirebaseFirestore.Timestamp | null,
+  bStart: FirebaseFirestore.Timestamp | null,
+  bEnd: FirebaseFirestore.Timestamp | null,
+): boolean {
+  if (!aStart || !aEnd || !bStart || !bEnd) return false;
+  return aStart.toMillis() < bEnd.toMillis() && aEnd.toMillis() > bStart.toMillis();
+}
+
+/**
+ * Authoritative conflict guard: when a booking request is created with
+ * status "pending", check whether its requested time slot overlaps any
+ * existing event or pending/approved booking at the same facility.
+ * If a conflict is found, the request is immediately rejected so the
+ * facility operator never has to act on an un-fulfillable request.
+ */
+export const onRequestCreate = onDocumentCreated(
+  "requests/{requestId}",
+  async (ctx) => {
+    const snap = ctx.data;
+    if (!snap) return;
+
+    const data = snap.data();
+    const requestId = ctx.params.requestId;
+
+    if (data.type !== "booking" || data.status !== "pending") return;
+
+    const facilityId = data.facilityId as string | undefined;
+    if (!facilityId) {
+      logger.warn("Booking request missing facilityId", { requestId });
+      return;
+    }
+
+    const newStart = data.requestedStartTime as FirebaseFirestore.Timestamp | null;
+    const newEnd = data.requestedEndTime as FirebaseFirestore.Timestamp | null;
+
+    if (!newStart || !newEnd) {
+      logger.warn("Booking request missing time fields", { requestId });
+      return;
+    }
+
+    const db = getFirestore();
+
+    const [eventsSnap, requestsSnap] = await Promise.all([
+      db.collection("events").where("facilityId", "==", facilityId).get(),
+      db
+        .collection("requests")
+        .where("facilityId", "==", facilityId)
+        .where("type", "==", "booking")
+        .get(),
+    ]);
+
+    let conflictFound = false;
+
+    eventsSnap.forEach((d) => {
+      if (conflictFound) return;
+      const e = d.data();
+      if (slotsOverlap(newStart, newEnd, e.startsAt ?? null, e.endsAt ?? null)) {
+        conflictFound = true;
+      }
+    });
+
+    if (!conflictFound) {
+      requestsSnap.forEach((d) => {
+        if (conflictFound) return;
+        if (d.id === requestId) return;
+        const r = d.data();
+        if (r.status !== "pending" && r.status !== "approved") return;
+        if (
+          slotsOverlap(
+            newStart,
+            newEnd,
+            r.requestedStartTime ?? null,
+            r.requestedEndTime ?? null,
+          )
+        ) {
+          conflictFound = true;
+        }
+      });
+    }
+
+    if (!conflictFound) return;
+
+    const requestRef = db.collection("requests").doc(requestId);
+    await requestRef.update({
+      status: "rejected",
+      rejectionReason: "Time slot conflict",
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    // Notify the requesting user
+    const userId = data.userId as string | undefined;
+    if (userId) {
+      const eventName = (data.eventDetails?.name as string | undefined) ?? "your event";
+      await db.collection("notifications").add({
+        userId,
+        type: "booking_rejected",
+        title: "Booking Request Declined",
+        message: `Your booking request for "${eventName}" could not be confirmed — the time slot conflicts with an existing booking.`,
+        read: false,
+        createdAt: FieldValue.serverTimestamp(),
+        relatedUserId: facilityId,
+      });
+    }
+
+    logger.info("Conflicting booking request auto-rejected", {
+      requestId,
+      facilityId,
+    });
+  }
+);
+
 /**
  * When user U adds or removes a friend F in `users/U.friends`, mirror the edge on
  * `users/F.friends` so friendship is bidirectional. Clients may only write their
@@ -255,5 +370,94 @@ export const onUserFriendsMirror = onDocumentUpdated(
       addedPeers: added.length,
       removedPeers: removed.length,
     });
+  }
+);
+
+interface UserAccountStatusDoc {
+  suspended?: boolean;
+  deactivated?: boolean;
+}
+
+/**
+ * When an admin suspends or deactivates a user, sync Firebase Auth `disabled`
+ * so sign-in is blocked (auth/user-disabled). Re-enable when both flags are clear.
+ */
+export const onUserAccountStatusChanged = onDocumentUpdated(
+  "users/{userId}",
+  async (event) => {
+    const before = event.data?.before.data() as UserAccountStatusDoc | undefined;
+    const after = event.data?.after.data() as UserAccountStatusDoc | undefined;
+    if (!after) return;
+
+    const beforeSuspended = !!before?.suspended;
+    const afterSuspended = !!after.suspended;
+    const beforeDeactivated = !!before?.deactivated;
+    const afterDeactivated = !!after.deactivated;
+
+    if (
+      beforeSuspended === afterSuspended &&
+      beforeDeactivated === afterDeactivated
+    ) {
+      return;
+    }
+
+    const userId = event.params.userId;
+    const disabled = afterDeactivated || afterSuspended;
+
+    try {
+      await getAuth().updateUser(userId, { disabled });
+      logger.info("Synced Auth disabled with account status", {
+        userId,
+        disabled,
+      });
+    } catch (error) {
+      logger.error("Failed to sync Auth disabled with account status", {
+        userId,
+        disabled,
+        error,
+      });
+    }
+  }
+);
+
+interface UserPlatformAdminDoc {
+  isPlatformAdmin?: boolean;
+}
+
+/**
+ * Keep Auth custom claims in sync with Firestore `isPlatformAdmin` so Storage
+ * rules can authorize admin uploads without cross-service Firestore lookups.
+ */
+export const onUserPlatformAdminChanged = onDocumentUpdated(
+  "users/{userId}",
+  async (event) => {
+    const before = event.data?.before.data() as UserPlatformAdminDoc | undefined;
+    const after = event.data?.after.data() as UserPlatformAdminDoc | undefined;
+    if (!after) return;
+
+    const beforeAdmin = !!before?.isPlatformAdmin;
+    const afterAdmin = !!after.isPlatformAdmin;
+    if (beforeAdmin === afterAdmin) return;
+
+    const userId = event.params.userId;
+
+    try {
+      const authUser = await getAuth().getUser(userId);
+      const existingClaims = authUser.customClaims ?? {};
+      await getAuth().setCustomUserClaims(userId, {
+        ...existingClaims,
+        isPlatformAdmin: afterAdmin,
+      });
+      logger.info("Synced Auth custom claim with platform admin status", {
+        userId,
+        isPlatformAdmin: afterAdmin,
+      });
+    } catch (error) {
+      logger.error("Failed to sync Auth custom claim with platform admin status", {
+        userId,
+        isPlatformAdmin: afterAdmin,
+        error,
+      });
+    }
   }
 );

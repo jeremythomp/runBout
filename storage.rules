@@ -1,22 +1,27 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+
+    function isPlatformAdmin() {
+      return request.auth != null
+        && request.auth.token.isPlatformAdmin == true;
+    }
+
     // Users can read their own storage paths (read-only; no uploads for regular users)
     match /users/{userId}/{allPaths=**} {
       allow read: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Event images: any authenticated user can read;
-    // only the uploader (stored in the path) can write
+    // Event images: any authenticated user can read; only platform admins can write (for now)
     match /events/{eventId}/{allPaths=**} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow write: if isPlatformAdmin();
     }
 
-    // Ad images: readable by all authenticated users, writable by authenticated users (admin-only enforced at app level)
+    // Ad images: readable by all authenticated users, writable only by platform admins
     match /ad-images/{allPaths=**} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow write: if isPlatformAdmin();
     }
   }
 }
