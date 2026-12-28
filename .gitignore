@@ -48,3 +48,4 @@ app-example
 
 .md
 *.claude/worktreescoverage/
+.claude/worktrees/
