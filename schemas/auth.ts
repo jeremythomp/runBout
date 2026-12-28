@@ -101,6 +101,11 @@ export const facilityFeatureSchema = z.object({
   quantity: z.number().min(0, "Quantity must be 0 or greater").default(1),
 });
 
+export const fieldTypeSchema = z.object({
+  name: z.string().min(1, "Field type name is required"),
+  quantity: z.number().min(0, "Quantity must be 0 or greater").default(1),
+});
+
 export const amenitySchema = z.object({
   name: z.string().min(1, "Amenity name is required"),
   added: z.boolean().default(false),
@@ -112,6 +117,7 @@ export const equipmentSchema = z.object({
 });
 
 export const facilityOnboardingStep2Schema = z.object({
+  fieldTypes: z.array(fieldTypeSchema),
   facilityFeatures: z.array(facilityFeatureSchema),
   amenities: z.array(amenitySchema),
   equipment: z.array(equipmentSchema),
@@ -124,5 +130,6 @@ export type FacilityOnboardingStep1FormData = z.infer<typeof facilityOnboardingS
 export type DaySchedule = z.infer<typeof _dayScheduleSchema>;
 export type FacilityOnboardingStep2FormData = z.infer<typeof facilityOnboardingStep2Schema>;
 export type FacilityFeature = z.infer<typeof facilityFeatureSchema>;
+export type FieldType = z.infer<typeof fieldTypeSchema>;
 export type Amenity = z.infer<typeof amenitySchema>;
 export type Equipment = z.infer<typeof equipmentSchema>;

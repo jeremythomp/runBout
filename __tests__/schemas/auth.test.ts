@@ -311,6 +311,7 @@ describe('facilityOnboardingStep1Schema', () => {
 // ---------------------------------------------------------------------------
 describe('facilityOnboardingStep2Schema', () => {
   const validStep2 = {
+    fieldTypes: [{ name: 'Basketball court', quantity: 1 }],
     facilityFeatures: [{ name: 'Courts', quantity: 4 }],
     amenities: [{ name: 'Showers', added: true }],
     equipment: [{ name: 'Rackets', quantity: 10 }],
@@ -322,6 +323,7 @@ describe('facilityOnboardingStep2Schema', () => {
 
   it('accepts empty arrays', () => {
     const result = facilityOnboardingStep2Schema.safeParse({
+      fieldTypes: [],
       facilityFeatures: [],
       amenities: [],
       equipment: [],

@@ -5,7 +5,6 @@ import {
   deleteDoc,
   doc,
   getCountFromServer,
-  getDoc,
   getDocs,
   getFirestore,
   orderBy,
@@ -40,6 +39,8 @@ export interface Ad {
   id: string;
   title: string;
   imageUrl: string;
+  /** Full-screen / tap-through image; falls back to imageUrl in UI when absent */
+  detailImageUrl?: string;
   link?: string;
   status: "active" | "inactive" | "scheduled";
   startDate: Date;
@@ -59,6 +60,7 @@ export const getAllAds = async (): Promise<Ad[]> => {
       id: d.id,
       title: data.title ?? "",
       imageUrl: data.imageUrl ?? "",
+      detailImageUrl: data.detailImageUrl ?? undefined,
       link: data.link,
       status: data.status ?? "inactive",
       startDate: safeToDate(data.startDate),
@@ -72,7 +74,7 @@ export const getAllAds = async (): Promise<Ad[]> => {
 
 export const getActiveAds = async (): Promise<Ad[]> => {
   const snap = await getDocs(
-    query(collection(db, "ads"), where("status", "==", "active")),
+    query(collection(db, "ads"), where("status", "in", ["active", "scheduled"])),
   );
   const now = new Date();
   return snap.docs
@@ -82,6 +84,7 @@ export const getActiveAds = async (): Promise<Ad[]> => {
         id: d.id,
         title: data.title ?? "",
         imageUrl: data.imageUrl ?? "",
+        detailImageUrl: data.detailImageUrl ?? undefined,
         link: data.link,
         status: data.status ?? "inactive",
         startDate: safeToDate(data.startDate),
@@ -91,8 +94,23 @@ export const getActiveAds = async (): Promise<Ad[]> => {
         createdBy: data.createdBy ?? "",
       } as Ad;
     })
-    .filter((ad) => ad.endDate >= now)
+    .filter((ad) => {
+      if (ad.status === "active") return ad.endDate >= now;
+      return ad.startDate <= now && ad.endDate >= now;
+    })
     .sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
+};
+
+export const reconcileScheduledAds = async (ads: Ad[]): Promise<string[]> => {
+  const now = new Date();
+  const toPromote = ads.filter(
+    (a) =>
+      a.status === "scheduled" && a.startDate <= now && a.endDate >= now,
+  );
+  await Promise.all(
+    toPromote.map((a) => updateAd(a.id, { status: "active" })),
+  );
+  return toPromote.map((a) => a.id);
 };
 
 export const createAd = async (input: AdInput): Promise<string> => {
@@ -102,6 +120,7 @@ export const createAd = async (input: AdInput): Promise<string> => {
   const ref = await addDoc(collection(db, "ads"), {
     title: input.title,
     imageUrl: input.imageUrl,
+    detailImageUrl: input.detailImageUrl?.trim() ? input.detailImageUrl.trim() : null,
     link: input.link ?? null,
     status: input.status,
     startDate: Timestamp.fromDate(input.startDate),
@@ -117,6 +136,9 @@ export const updateAd = async (id: string, input: Partial<AdInput>): Promise<voi
   const updates: Record<string, any> = { updatedAt: serverTimestamp() };
   if (input.title !== undefined) updates.title = input.title;
   if (input.imageUrl !== undefined) updates.imageUrl = input.imageUrl;
+  if (input.detailImageUrl !== undefined) {
+    updates.detailImageUrl = input.detailImageUrl.trim() ? input.detailImageUrl.trim() : null;
+  }
   if (input.link !== undefined) updates.link = input.link;
   if (input.status !== undefined) updates.status = input.status;
   if (input.startDate) updates.startDate = Timestamp.fromDate(input.startDate);
@@ -258,6 +280,122 @@ export const getAllPlatformEvents = async (): Promise<AdminEvent[]> => {
       likedBy: data.likedBy || [],
       facilityId: data.facilityId,
     };
+  });
+};
+
+// ---------------------------------------------------------------------------
+// Users (admin management)
+// ---------------------------------------------------------------------------
+
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  initials: string;
+  color: string;
+  type: 'individual' | 'facility';
+  since: string;
+  sports: string[];
+  events: number;
+  suspended: boolean;
+  deactivated: boolean;
+  isPlatformAdmin: boolean;
+  facilityName?: string;
+  facilityType?: string;
+  facilityStatus?: 'pending' | 'approved' | 'rejected';
+}
+
+const AVATAR_COLORS_ADMIN = [
+  '#00B0FF',
+  '#8B5CF6',
+  '#10B981',
+  '#F59E0B',
+  '#EF4444',
+  '#8B5A2B',
+];
+
+export const getAvatarColor = (name: string): string => {
+  const hash = name.split('').reduce((a, b) => {
+    a = ((a << 5) - a + b.charCodeAt(0)) & 0xffffffff;
+    return a;
+  }, 0);
+  return AVATAR_COLORS_ADMIN[Math.abs(hash) % AVATAR_COLORS_ADMIN.length];
+};
+
+export const getAllUsersForAdmin = async (): Promise<AdminUser[]> => {
+  const [usersSnap, eventsSnap] = await Promise.all([
+    getDocs(query(collection(db, 'users'), orderBy('createdAt', 'desc'))),
+    getDocs(collection(db, 'events')),
+  ]);
+
+  // Count events per creator
+  const eventCounts: Record<string, number> = {};
+  eventsSnap.docs.forEach((d) => {
+    const uid = d.data().createdByUserId;
+    if (uid) eventCounts[uid] = (eventCounts[uid] ?? 0) + 1;
+  });
+
+  const formatSince = (date: Date): string =>
+    date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+
+  return usersSnap.docs.map((d) => {
+    const data = d.data();
+    const isFacility = Boolean(data.isFacility);
+    const displayName = isFacility
+      ? data.facilityName || 'Unknown Facility'
+      : data.displayName ||
+        (data.firstName && data.lastName
+          ? `${data.firstName} ${data.lastName}`.trim()
+          : 'Unknown User');
+
+    return {
+      id: d.id,
+      name: displayName,
+      email: data.email || '',
+      initials: getInitials(displayName),
+      color: getAvatarColor(displayName),
+      type: isFacility ? 'facility' : 'individual',
+      since: formatSince(safeToDate(data.createdAt)),
+      sports: data.selectedSports || [],
+      events: eventCounts[d.id] ?? 0,
+      suspended: data.suspended || false,
+      deactivated: data.deactivated || false,
+      isPlatformAdmin: data.isPlatformAdmin || false,
+      facilityName: data.facilityName,
+      facilityType: data.facilityType,
+      facilityStatus: data.facilityStatus,
+    } satisfies AdminUser;
+  });
+};
+
+export const setUserSuspended = async (userId: string, suspended: boolean): Promise<void> => {
+  await updateDoc(doc(db, 'users', userId), {
+    suspended,
+    updatedAt: serverTimestamp(),
+  });
+};
+
+export const setUserPlatformAdmin = async (userId: string, isPlatformAdmin: boolean): Promise<void> => {
+  await updateDoc(doc(db, 'users', userId), {
+    isPlatformAdmin,
+    updatedAt: serverTimestamp(),
+  });
+};
+
+export const setUserDeactivated = async (userId: string, deactivated: boolean): Promise<void> => {
+  await updateDoc(doc(db, 'users', userId), {
+    deactivated,
+    updatedAt: serverTimestamp(),
+  });
+};
+
+export const setAdminUserFacilityStatus = async (
+  userId: string,
+  facilityStatus: 'pending' | 'approved' | 'rejected'
+): Promise<void> => {
+  await updateDoc(doc(db, 'users', userId), {
+    facilityStatus,
+    updatedAt: serverTimestamp(),
   });
 };
 

@@ -16,6 +16,7 @@ interface Ad {
   id: string;
   title?: string;
   imageUrl: string;
+  detailImageUrl?: string;
   link?: string;
 }
 
@@ -107,9 +108,9 @@ const AdBanner: React.FC<AdBannerProps> = ({ ads = [], onAdPress }) => {
           {selectedAd && (
             <>
               <Image
-                source={{ uri: selectedAd.imageUrl }}
+                source={{ uri: selectedAd.detailImageUrl || selectedAd.imageUrl }}
                 className="w-full rounded-xl"
-                style={{ aspectRatio: 16 / 9 }}
+                style={{ aspectRatio: 9 / 16 }}
                 resizeMode="contain"
               />
               {selectedAd.title ? (

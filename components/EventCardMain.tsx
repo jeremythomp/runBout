@@ -14,6 +14,7 @@ interface EventCardMainProps {
   iconColor?: string;
   onPress?: (event: Event) => void;
   showSpacesLeft?: boolean;
+  isCreatedByUser?: boolean;
 }
 
 interface ParticipantUser {
@@ -30,6 +31,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
   iconColor,
   onPress,
   showSpacesLeft = false,
+  isCreatedByUser = false,
 }) => {
   const [participants, setParticipants] = useState<ParticipantUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,6 +40,10 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
   // Use global store for like state (fallback to event.likedBy if not in store)
   const toggleEventLike = useToggleEventLike();
   const storeIsLiked = useIsEventLiked(event.id);
+  const currentUserId = getAuth().currentUser?.uid;
+  const hasCurrentUserAttended = Boolean(
+    currentUserId && event.participants?.includes(currentUserId)
+  );
   
   // Check store first, fallback to event prop's likedBy for events not yet in store
   const isLiked = useMemo(() => {
@@ -181,7 +187,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
   }, [event.startsAt]);
 
   const handleLikePress = useCallback(async () => {
-    if (isTogglingLike) return;
+    if (isTogglingLike || !hasCurrentUserAttended) return;
     setIsTogglingLike(true);
     try {
       await toggleEventLike(event.id);
@@ -190,11 +196,7 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
     } finally {
       setIsTogglingLike(false);
     }
-  }, [event.id, isTogglingLike, toggleEventLike]);
-
-  const handlePollPress = useCallback(() => {
-    // Poll interaction handler - functionality to be implemented
-  }, [event.id]);
+  }, [event.id, hasCurrentUserAttended, isTogglingLike, toggleEventLike]);
 
   if (size === "small") {
     const backgroundColor = index % 2 === 0 ? "#51F582" : "#53E8F9";
@@ -265,6 +267,23 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
               overflow: "hidden",
             }}
           >
+            {isCreatedByUser && (
+              <View
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  backgroundColor: borderColor || defaultBorderColor,
+                  borderBottomRightRadius: 8,
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                }}
+              >
+                <Text style={{ color: "white", fontSize: 9, fontWeight: "700", letterSpacing: 0.3 }}>
+                  ORGANIZER
+                </Text>
+              </View>
+            )}
             {/* Top Section - Sport Icon and Date */}
             <View className="flex-row items-center justify-between">
               <Image
@@ -358,22 +377,25 @@ const EventCardMain: React.FC<EventCardMainProps> = ({
         {/* Like and Poll Icons - Only show for past events */}
         {isPastEvent && (
           <View className="ml-3 justify-center" style={{ gap: 12 }}>
-            {/* Like Icon (Toggle) */}
-            <TouchableOpacity
-              onPress={handleLikePress}
-              activeOpacity={0.7}
-              className="items-center justify-center"
-            >
-              <Image
-                source={require("@/assets/images/icons/sports/Runbout_Icons__Like.png")}
-                resizeMode="contain"
-                style={{
-                  width: 22,
-                  height: 22,
-                  tintColor: isLiked ? (iconColor || defaultIconColor) : "#626670",
-                }}
-              />
-            </TouchableOpacity>
+            {/* Like Icon (Toggle) — hidden for the event's own creator */}
+            {!isCreatedByUser && hasCurrentUserAttended && (
+              <TouchableOpacity
+                onPress={handleLikePress}
+                activeOpacity={0.7}
+                accessibilityLabel={isLiked ? "Unlike event" : "Like event"}
+                className="items-center justify-center"
+              >
+                <Image
+                  source={require("@/assets/images/icons/sports/Runbout_Icons__Like.png")}
+                  resizeMode="contain"
+                  style={{
+                    width: 22,
+                    height: 22,
+                    tintColor: isLiked ? (iconColor || defaultIconColor) : "#626670",
+                  }}
+                />
+              </TouchableOpacity>
+            )}
 
           </View>
         )}
@@ -472,7 +494,7 @@ export default React.memo(EventCardMain, (prevProps, nextProps) => {
     prevEvent.id === nextEvent.id &&
     prevEvent.name === nextEvent.name &&
     prevEvent.startsAt === nextEvent.startsAt &&
-    prevEvent.participants?.length === nextEvent.participants?.length &&
+    prevEvent.participants?.join("|") === nextEvent.participants?.join("|") &&
     prevEvent.likedBy?.length === nextEvent.likedBy?.length &&
     prevProps.size === nextProps.size &&
     prevProps.index === nextProps.index &&

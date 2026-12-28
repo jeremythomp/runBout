@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+// Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`CreateEventForm matches snapshot 1`] = `
 <View
@@ -172,16 +172,30 @@ exports[`CreateEventForm matches snapshot 1`] = `
       </Text>
       <TextInput
         className="text-right text-gray-700"
+        hitSlop={
+          {
+            "bottom": 12,
+            "left": 12,
+            "right": 12,
+            "top": 12,
+          }
+        }
         keyboardType="numeric"
+        maxLength={3}
         onBlur={[Function]}
         onChangeText={[Function]}
+        onFocus={[Function]}
         placeholder="0"
+        selectTextOnFocus={true}
         style={
           {
             "minWidth": 60,
+            "paddingHorizontal": 8,
+            "paddingVertical": 4,
             "textAlign": "right",
           }
         }
+        testID="max-participants-input"
         value="2"
       />
     </View>

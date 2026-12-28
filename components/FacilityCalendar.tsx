@@ -6,6 +6,7 @@ interface FacilityCalendarProps {
   events: Event[];
   selectedDate: Date;
   onDateSelect: (date: Date) => void;
+  pendingRequests?: { requestedDate: Date }[];
 }
 
 const DAYS_OF_WEEK = ["S", "M", "T", "W", "T", "F", "S"];
@@ -23,12 +24,14 @@ interface CalendarDay {
   isCurrentMonth: boolean;
   isToday: boolean;
   eventCount: number;
+  pendingCount: number;
 }
 
 const FacilityCalendar: React.FC<FacilityCalendarProps> = ({
   events,
   selectedDate,
   onDateSelect,
+  pendingRequests,
 }) => {
   // Get current month and year from selected date
   const currentMonth = selectedDate.getMonth();
@@ -44,6 +47,15 @@ const FacilityCalendar: React.FC<FacilityCalendarProps> = ({
     });
     return map;
   }, [events]);
+
+  const pendingByDate = useMemo(() => {
+    const map = new Map<string, number>();
+    (pendingRequests ?? []).forEach((req) => {
+      const key = new Date(req.requestedDate).toDateString();
+      map.set(key, (map.get(key) || 0) + 1);
+    });
+    return map;
+  }, [pendingRequests]);
 
   // Generate calendar days for the month
   const calendarDays = useMemo(() => {
@@ -67,24 +79,28 @@ const FacilityCalendar: React.FC<FacilityCalendarProps> = ({
     for (let i = startingDayOfWeek - 1; i >= 0; i--) {
       const day = daysInPrevMonth - i;
       const date = new Date(currentYear, currentMonth - 1, day);
+      const key = date.toDateString();
       days.push({
         date,
         day,
         isCurrentMonth: false,
-        isToday: date.toDateString() === today.toDateString(),
-        eventCount: eventsByDate.get(date.toDateString()) || 0,
+        isToday: key === today.toDateString(),
+        eventCount: eventsByDate.get(key) || 0,
+        pendingCount: pendingByDate.get(key) || 0,
       });
     }
 
     // Add days from current month
     for (let day = 1; day <= daysInMonth; day++) {
       const date = new Date(currentYear, currentMonth, day);
+      const key = date.toDateString();
       days.push({
         date,
         day,
         isCurrentMonth: true,
-        isToday: date.toDateString() === today.toDateString(),
-        eventCount: eventsByDate.get(date.toDateString()) || 0,
+        isToday: key === today.toDateString(),
+        eventCount: eventsByDate.get(key) || 0,
+        pendingCount: pendingByDate.get(key) || 0,
       });
     }
 
@@ -92,17 +108,19 @@ const FacilityCalendar: React.FC<FacilityCalendarProps> = ({
     const remainingDays = 42 - days.length; // 6 rows × 7 days = 42
     for (let day = 1; day <= remainingDays; day++) {
       const date = new Date(currentYear, currentMonth + 1, day);
+      const key = date.toDateString();
       days.push({
         date,
         day,
         isCurrentMonth: false,
-        isToday: date.toDateString() === today.toDateString(),
-        eventCount: eventsByDate.get(date.toDateString()) || 0,
+        isToday: key === today.toDateString(),
+        eventCount: eventsByDate.get(key) || 0,
+        pendingCount: pendingByDate.get(key) || 0,
       });
     }
 
     return days;
-  }, [currentMonth, currentYear, eventsByDate]);
+  }, [currentMonth, currentYear, eventsByDate, pendingByDate]);
 
   // Check if a date is selected
   const isSelected = useCallback(
@@ -124,20 +142,34 @@ const FacilityCalendar: React.FC<FacilityCalendarProps> = ({
     onDateSelect(newDate);
   }, [currentMonth, currentYear, onDateSelect]);
 
-  // Render event dots
-  const renderEventDots = (count: number) => {
-    if (count === 0) return null;
-    const dotCount = Math.min(count, 4); // Maximum 4 dots
+  const renderDots = (eventCount: number, pendingCount: number) => {
+    if (eventCount === 0 && pendingCount === 0) return null;
+    const dotCount = Math.min(eventCount, 4);
 
     return (
-      <View className="mt-0.5 flex-row justify-center gap-[2px]">
-        {Array.from({ length: dotCount }).map((_, index) => (
-          <View
-            key={index}
-            className="h-1 w-1 rounded-full"
-            style={{ backgroundColor: DOT_COLORS[index % DOT_COLORS.length] }}
-          />
-        ))}
+      <View className="mt-0.5 gap-[2px]">
+        {eventCount > 0 && (
+          <View className="flex-row justify-center gap-[2px]">
+            {Array.from({ length: dotCount }).map((_, index) => (
+              <View
+                key={index}
+                className="h-1 w-1 rounded-full"
+                style={{ backgroundColor: DOT_COLORS[index % DOT_COLORS.length] }}
+              />
+            ))}
+          </View>
+        )}
+        {pendingCount > 0 && (
+          <View className="flex-row justify-center gap-[2px]">
+            {Array.from({ length: Math.min(pendingCount, 3) }).map((_, i) => (
+              <View
+                key={i}
+                className="h-1 w-1 rounded-full"
+                style={{ backgroundColor: "#FFC107" }}
+              />
+            ))}
+          </View>
+        )}
       </View>
     );
   };
@@ -209,7 +241,7 @@ const FacilityCalendar: React.FC<FacilityCalendarProps> = ({
                       {dayData.day}
                     </Text>
                   </View>
-                  {renderEventDots(dayData.eventCount)}
+                  {renderDots(dayData.eventCount, dayData.pendingCount)}
                 </TouchableOpacity>
               );
             })}

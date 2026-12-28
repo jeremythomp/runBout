@@ -2,12 +2,15 @@ import AnimatedTabBar from "@/components/AnimatedTabBar";
 import Header from "@/components/Header";
 import { AdminFacility } from "@/services/AdminService";
 import { useAdminStore } from "@/stores/adminStore";
+import { truncateText } from "@/utils/text";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Keyboard,
   RefreshControl,
   Text,
   TextInput,
@@ -76,8 +79,8 @@ const PendingCard: React.FC<PendingCardProps> = ({
           })}
         </Text>
         {facility.address ? (
-          <Text className="text-xs text-gray-400" numberOfLines={1}>
-            {facility.address}
+          <Text className="text-xs text-gray-400" numberOfLines={1} ellipsizeMode="tail">
+            {truncateText(facility.address)}
           </Text>
         ) : null}
       </View>
@@ -105,25 +108,34 @@ const PendingCard: React.FC<PendingCardProps> = ({
 
 interface FacilityRowProps {
   facility: AdminFacility;
+  onPress: (id: string) => void;
 }
 
-const FacilityRow: React.FC<FacilityRowProps> = ({ facility }) => (
-  <View className="flex-row items-center bg-white border-b border-gray-100 px-4 py-4">
+const FacilityRow: React.FC<FacilityRowProps> = ({ facility, onPress }) => (
+  <View className="mb-3 flex-row items-center rounded-xl border-2 border-[#E5E7EB] bg-white p-4">
     <View
       style={{ backgroundColor: getAvatarColor(facility.facilityName) }}
-      className="w-10 h-10 rounded-full items-center justify-center mr-3"
+      className="mr-3 h-10 w-10 items-center justify-center rounded-full"
     >
-      <Text className="text-white font-bold text-sm">{facility.initials}</Text>
+      <Text className="text-sm font-bold text-white">{facility.initials}</Text>
     </View>
     <View className="flex-1">
-      <Text className="text-base font-medium text-gray-900">
+      <Text className="text-base font-semibold text-gray-900">
         {facility.facilityName}
       </Text>
       <Text className="text-xs text-gray-500">{facility.facilityType}</Text>
+      {facility.address ? (
+        <Text className="text-xs text-gray-400" numberOfLines={1} ellipsizeMode="tail">
+          {truncateText(facility.address)}
+        </Text>
+      ) : null}
     </View>
-    <View className="rounded-[10px] bg-black px-3 py-1.5">
-      <Text className="text-white text-[10px] font-bold">Details</Text>
-    </View>
+    <TouchableOpacity
+      onPress={() => onPress(facility.id)}
+      className="ml-3 rounded-[10px] bg-black px-3 py-1.5 active:opacity-80"
+    >
+      <Text className="text-[10px] font-bold text-white">Details</Text>
+    </TouchableOpacity>
   </View>
 );
 
@@ -132,6 +144,7 @@ const FacilityRow: React.FC<FacilityRowProps> = ({ facility }) => (
 // ---------------------------------------------------------------------------
 
 export default function FacilitiesAdmin() {
+  const { push } = useRouter();
   const {
     facilities,
     isLoadingFacilities,
@@ -147,15 +160,25 @@ export default function FacilitiesAdmin() {
     loadFacilities(activeTab);
   }, [activeTab, loadFacilities]);
 
+  const handleFacilityPress = useCallback(
+    (id: string) => {
+      push({ pathname: "/(app)/facility/[id]", params: { id } });
+    },
+    [push]
+  );
+
   const filtered = useMemo(() => {
-    if (!search.trim()) return facilities;
+    const tabFacilities = facilities.filter(
+      (f) => f.facilityStatus === activeTab
+    );
+    if (!search.trim()) return tabFacilities;
     const q = search.toLowerCase();
-    return facilities.filter(
+    return tabFacilities.filter(
       (f) =>
         f.facilityName.toLowerCase().includes(q) ||
         f.facilityType.toLowerCase().includes(q)
     );
-  }, [facilities, search]);
+  }, [facilities, search, activeTab]);
 
   const pendingCount = useMemo(
     () => facilities.filter((f) => f.facilityStatus === "pending").length,
@@ -229,6 +252,9 @@ export default function FacilitiesAdmin() {
             placeholder="Search facilities..."
             className="flex-1 ml-3 text-base text-gray-900"
             placeholderTextColor="#969696"
+            returnKeyType="search"
+            onSubmitEditing={Keyboard.dismiss}
+            blurOnSubmit
           />
         </View>
       </View>
@@ -244,6 +270,7 @@ export default function FacilitiesAdmin() {
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 24 }}
         refreshControl={
           <RefreshControl
@@ -260,7 +287,7 @@ export default function FacilitiesAdmin() {
               onReject={handleReject}
             />
           ) : (
-            <FacilityRow facility={item} />
+            <FacilityRow facility={item} onPress={handleFacilityPress} />
           )
         }
         ListEmptyComponent={

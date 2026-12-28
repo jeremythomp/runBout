@@ -14,6 +14,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "322973058686-9mtirkoub5h2r2m3llua89h3r8rqi3tu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.runbout.firebase",
+            "certificate_hash": "a4b14bb12ba808de17d9dea84c76cb9b15d89fdc"
+          }
+        },
+        {
+          "client_id": "322973058686-lsolgj9ds2l9h037c7s29fpnn4po8cjr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.runbout.firebase",
+            "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+          }
+        },
+        {
           "client_id": "322973058686-vb0bl270js0mdkjb56ulghjstq8avrim.apps.googleusercontent.com",
           "client_type": 3
         }

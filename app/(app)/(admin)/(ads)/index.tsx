@@ -1,8 +1,9 @@
 import AnimatedTabBar from "@/components/AnimatedTabBar";
 import Button from "@/components/Button";
+import DateTimeRangePicker from "@/components/DateTimeRangePicker";
 import Header from "@/components/Header";
-import { Ad, AdInput } from "@/services/AdminService";
-import ImageUploadService from "@/services/ImageUploadService";
+import { Ad, AdInput, reconcileScheduledAds } from "@/services/AdminService";
+import imageUploadService from "@/services/ImageUploadService";
 import { useAdminStore } from "@/stores/adminStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +17,6 @@ import {
   Modal,
   Platform,
   RefreshControl,
-  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
@@ -38,6 +38,12 @@ const statusBadgeStyle: Record<StatusFilter, { bg: string; text: string }> = {
   inactive: { bg: "bg-gray-200", text: "text-gray-600" },
 };
 
+const defaultScheduledStart = (): Date =>
+  new Date(Date.now() + 60 * 60 * 1000);
+
+const defaultScheduledEnd = (): Date =>
+  new Date(Date.now() + 30 * 86400000);
+
 // ---------------------------------------------------------------------------
 // Ad Card
 // ---------------------------------------------------------------------------
@@ -50,7 +56,21 @@ interface AdCardProps {
 
 const AdCard: React.FC<AdCardProps> = ({ ad, onEdit, onDelete }) => {
   const badge = statusBadgeStyle[ad.status];
-  const dateRange = `${ad.startDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })} - ${ad.endDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+  const isScheduled = ad.status === "scheduled";
+  const fmt = (d: Date) =>
+    isScheduled
+      ? d.toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : d.toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
+  const dateRange = `${fmt(ad.startDate)} - ${fmt(ad.endDate)}`;
 
   return (
     <View className="rounded-xl bg-white border border-gray-100 p-4 mb-3 flex-row">
@@ -112,10 +132,15 @@ const AdModal: React.FC<AdModalProps> = ({ visible, onClose, existingAd }) => {
   const { addAd, editAd } = useAdminStore();
   const [title, setTitle] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [detailImageUrl, setDetailImageUrl] = useState("");
   const [link, setLink] = useState("");
   const [status, setStatus] = useState<Ad["status"]>("active");
+  const [startDate, setStartDate] = useState(defaultScheduledStart);
+  const [endDate, setEndDate] = useState(defaultScheduledEnd);
+  const [dateError, setDateError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
-  const [imageUploading, setImageUploading] = useState(false);
+  const [bannerImageUploading, setBannerImageUploading] = useState(false);
+  const [detailImageUploading, setDetailImageUploading] = useState(false);
 
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const sheetTranslateY = useRef(new Animated.Value(600)).current;
@@ -155,29 +180,52 @@ const AdModal: React.FC<AdModalProps> = ({ visible, onClose, existingAd }) => {
     if (existingAd) {
       setTitle(existingAd.title);
       setImageUrl(existingAd.imageUrl);
+      setDetailImageUrl(existingAd.detailImageUrl ?? "");
       setLink(existingAd.link ?? "");
       setStatus(existingAd.status);
+      setStartDate(existingAd.startDate);
+      setEndDate(existingAd.endDate);
     } else {
       setTitle("");
       setImageUrl("");
+      setDetailImageUrl("");
       setLink("");
       setStatus("active");
+      setStartDate(defaultScheduledStart());
+      setEndDate(defaultScheduledEnd());
     }
+    setDateError(undefined);
   }, [existingAd, visible]);
 
-  const handlePickImage = async () => {
+  const handlePickBannerImage = async () => {
     try {
-      setImageUploading(true);
-      const result = await ImageUploadService.pickImage({ aspect: [16, 9] });
+      setBannerImageUploading(true);
+      const result = await imageUploadService.pickImage({ aspect: [4, 1] });
       if (result && !result.canceled && result.assets?.[0]) {
         const uri = result.assets[0].uri;
-        const url = await ImageUploadService.uploadImage(uri, "ad-images");
+        const url = await imageUploadService.uploadImage(uri, "ad-images");
         setImageUrl(url);
       }
     } catch (e: any) {
       Alert.alert("Upload failed", e.message ?? "Could not upload image.");
     } finally {
-      setImageUploading(false);
+      setBannerImageUploading(false);
+    }
+  };
+
+  const handlePickDetailImage = async () => {
+    try {
+      setDetailImageUploading(true);
+      const result = await imageUploadService.pickImage({ aspect: [16, 9] });
+      if (result && !result.canceled && result.assets?.[0]) {
+        const uri = result.assets[0].uri;
+        const url = await imageUploadService.uploadImage(uri, "ad-images");
+        setDetailImageUrl(url);
+      }
+    } catch (e: any) {
+      Alert.alert("Upload failed", e.message ?? "Could not upload image.");
+    } finally {
+      setDetailImageUploading(false);
     }
   };
 
@@ -186,19 +234,51 @@ const AdModal: React.FC<AdModalProps> = ({ visible, onClose, existingAd }) => {
       Alert.alert("Validation", "Title is required.");
       return;
     }
+    if (status === "scheduled") {
+      const now = new Date();
+      if (endDate <= startDate) {
+        const msg = "End must be after start.";
+        setDateError(msg);
+        Alert.alert("Validation", msg);
+        return;
+      }
+      if (endDate <= now) {
+        const msg = "End date and time must be in the future.";
+        setDateError(msg);
+        Alert.alert("Validation", msg);
+        return;
+      }
+      setDateError(undefined);
+    }
     setSaving(true);
     try {
-      const input: AdInput = {
+      const resolvedStartDate =
+        status === "scheduled"
+          ? startDate
+          : (existingAd?.startDate ?? new Date());
+      const resolvedEndDate =
+        status === "scheduled"
+          ? endDate
+          : (existingAd?.endDate ?? new Date(Date.now() + 30 * 86400000));
+
+      const baseInput = {
         title: title.trim(),
         imageUrl: imageUrl.trim(),
         link: link.trim() || undefined,
         status,
-        startDate: existingAd?.startDate ?? new Date(),
-        endDate: existingAd?.endDate ?? new Date(Date.now() + 30 * 86400000),
+        startDate: resolvedStartDate,
+        endDate: resolvedEndDate,
       };
       if (existingAd) {
-        await editAd(existingAd.id, input);
+        await editAd(existingAd.id, {
+          ...baseInput,
+          detailImageUrl: detailImageUrl.trim(),
+        });
       } else {
+        const input: AdInput = {
+          ...baseInput,
+          ...(detailImageUrl.trim() ? { detailImageUrl: detailImageUrl.trim() } : {}),
+        };
         await addAd(input);
       }
       onClose();
@@ -237,12 +317,14 @@ const AdModal: React.FC<AdModalProps> = ({ visible, onClose, existingAd }) => {
             className="rounded-xl bg-gray-100 px-4 py-3 text-base text-gray-900 mb-3"
           />
 
-          <Text className="text-sm font-medium text-gray-600 mb-1">Image</Text>
+          <Text className="text-sm font-medium text-gray-600 mb-1">
+            Banner image (carousel)
+          </Text>
           <TouchableOpacity
-            onPress={handlePickImage}
-            disabled={imageUploading}
+            onPress={handlePickBannerImage}
+            disabled={bannerImageUploading}
             className="rounded-xl overflow-hidden mb-3"
-            style={{ height: 140 }}
+            style={{ height: 100 }}
           >
             {imageUrl ? (
               <View className="flex-1">
@@ -252,7 +334,7 @@ const AdModal: React.FC<AdModalProps> = ({ visible, onClose, existingAd }) => {
                   resizeMode="cover"
                 />
                 <View className="absolute inset-0 bg-black/30 items-center justify-center">
-                  {imageUploading ? (
+                  {bannerImageUploading ? (
                     <ActivityIndicator color="white" />
                   ) : (
                     <View className="flex-row items-center gap-x-1.5 bg-black/50 px-3 py-1.5 rounded-full">
@@ -264,12 +346,53 @@ const AdModal: React.FC<AdModalProps> = ({ visible, onClose, existingAd }) => {
               </View>
             ) : (
               <View className="flex-1 bg-gray-100 items-center justify-center gap-y-2">
-                {imageUploading ? (
+                {bannerImageUploading ? (
                   <ActivityIndicator color="#00B0FF" />
                 ) : (
                   <>
                     <Ionicons name="cloud-upload-outline" size={32} color="#969696" />
-                    <Text className="text-sm text-gray-400">Tap to upload image</Text>
+                    <Text className="text-sm text-gray-400">Tap to upload banner (4:1)</Text>
+                  </>
+                )}
+              </View>
+            )}
+          </TouchableOpacity>
+
+          <Text className="text-sm font-medium text-gray-600 mb-1">
+            Detail image when tapped (optional)
+          </Text>
+          <TouchableOpacity
+            onPress={handlePickDetailImage}
+            disabled={detailImageUploading}
+            className="rounded-xl overflow-hidden mb-3"
+            style={{ height: 140 }}
+          >
+            {detailImageUrl ? (
+              <View className="flex-1">
+                <Image
+                  source={{ uri: detailImageUrl }}
+                  className="flex-1 w-full"
+                  resizeMode="cover"
+                />
+                <View className="absolute inset-0 bg-black/30 items-center justify-center">
+                  {detailImageUploading ? (
+                    <ActivityIndicator color="white" />
+                  ) : (
+                    <View className="flex-row items-center gap-x-1.5 bg-black/50 px-3 py-1.5 rounded-full">
+                      <Ionicons name="camera-outline" size={16} color="white" />
+                      <Text className="text-white text-sm font-medium">Change</Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+            ) : (
+              <View className="flex-1 bg-gray-100 items-center justify-center gap-y-2">
+                {detailImageUploading ? (
+                  <ActivityIndicator color="#00B0FF" />
+                ) : (
+                  <>
+                    <Ionicons name="cloud-upload-outline" size={32} color="#969696" />
+                    <Text className="text-sm text-gray-400">Tap to upload detail (9:16)</Text>
                   </>
                 )}
               </View>
@@ -287,11 +410,14 @@ const AdModal: React.FC<AdModalProps> = ({ visible, onClose, existingAd }) => {
           />
 
           <Text className="text-sm font-medium text-gray-600 mb-2">Status</Text>
-          <View className="flex-row gap-x-2 mb-6">
+          <View className="flex-row gap-x-2 mb-3">
             {(["active", "scheduled", "inactive"] as const).map((s) => (
               <TouchableOpacity
                 key={s}
-                onPress={() => setStatus(s)}
+                onPress={() => {
+                  setStatus(s);
+                  if (s !== "scheduled") setDateError(undefined);
+                }}
                 className={`px-4 py-2 rounded-lg ${status === s ? "bg-[#00B0FF]" : "bg-gray-100"}`}
               >
                 <Text
@@ -302,6 +428,30 @@ const AdModal: React.FC<AdModalProps> = ({ visible, onClose, existingAd }) => {
               </TouchableOpacity>
             ))}
           </View>
+
+          {status === "scheduled" ? (
+            <View className="mb-6">
+              <Text className="text-sm font-medium text-gray-600 mb-2">Schedule</Text>
+              <DateTimeRangePicker
+                startValue={startDate}
+                endValue={endDate}
+                onStartChange={(date) => {
+                  setStartDate(date);
+                  setDateError(undefined);
+                }}
+                onEndChange={(date) => {
+                  setEndDate(date);
+                  setDateError(undefined);
+                }}
+                startLabel="Start"
+                endLabel="End"
+                startError={
+                  dateError && endDate <= startDate ? dateError : undefined
+                }
+                endError={dateError}
+              />
+            </View>
+          ) : null}
 
           <Button
             title={saving ? "Saving..." : "Save"}
@@ -329,9 +479,18 @@ export default function AdsManagement() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingAd, setEditingAd] = useState<Ad | null>(null);
 
-  useEffect(() => {
-    loadAds();
+  const refreshAds = useCallback(async () => {
+    await loadAds();
+    const { ads: currentAds } = useAdminStore.getState();
+    const promoted = await reconcileScheduledAds(currentAds);
+    if (promoted.length > 0) {
+      await loadAds();
+    }
   }, [loadAds]);
+
+  useEffect(() => {
+    refreshAds();
+  }, [refreshAds]);
 
   const filteredAds = useMemo(
     () => ads.filter((a) => a.status === activeTab),
@@ -401,7 +560,7 @@ export default function AdsManagement() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 24 }}
         refreshControl={
-          <RefreshControl refreshing={isLoadingAds} onRefresh={loadAds} tintColor="#00B0FF" />
+          <RefreshControl refreshing={isLoadingAds} onRefresh={refreshAds} tintColor="#00B0FF" />
         }
         renderItem={({ item }) => (
           <AdCard ad={item} onEdit={handleEdit} onDelete={handleDelete} />

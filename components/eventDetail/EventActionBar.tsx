@@ -24,6 +24,8 @@ interface EventActionBarProps {
   state: ActionBarState;
   liked: boolean;
   likeCount: number;
+  /** Past-event like control: use building icons instead of hearts (facility-hosted events). */
+  likeUsesFacilityIcon?: boolean;
   isTogglingLike?: boolean;
   isTogglingJoin?: boolean;
   /** Accept/decline pending invite (paired with upcoming-invite-pending) */
@@ -33,6 +35,10 @@ interface EventActionBarProps {
   onLike?: () => void;
   onAcceptInvite?: () => void;
   onDeclineInvite?: () => void;
+  /** Host or public participant: open friend invite modal */
+  onInviteFriends?: () => void;
+  /** Host-only: open edit screen while editable window is open */
+  onEdit?: () => void;
   bottomInset: number;
 }
 
@@ -40,6 +46,7 @@ const EventActionBar: React.FC<EventActionBarProps> = ({
   state,
   liked,
   likeCount,
+  likeUsesFacilityIcon = false,
   isTogglingLike,
   isTogglingJoin,
   isTogglingInvite,
@@ -48,6 +55,8 @@ const EventActionBar: React.FC<EventActionBarProps> = ({
   onLike,
   onAcceptInvite,
   onDeclineInvite,
+  onInviteFriends,
+  onEdit,
   bottomInset,
 }) => {
   const containerStyle = {
@@ -88,7 +97,15 @@ const EventActionBar: React.FC<EventActionBarProps> = ({
           ) : (
             <>
               <Ionicons
-                name={liked ? "heart" : "heart-outline"}
+                name={
+                  likeUsesFacilityIcon
+                    ? liked
+                      ? "business"
+                      : "business-outline"
+                    : liked
+                      ? "heart"
+                      : "heart-outline"
+                }
                 size={20}
                 color={liked ? "#FF3D00" : "#FFFFFF"}
               />
@@ -99,9 +116,13 @@ const EventActionBar: React.FC<EventActionBarProps> = ({
                   color: liked ? "#FF3D00" : "#FFFFFF",
                 }}
               >
-                {liked
-                  ? `Liked · ${likeCount}`
-                  : `Like this event · ${likeCount}`}
+                {likeUsesFacilityIcon
+                  ? liked
+                    ? `Saved · ${likeCount}`
+                    : `Save event · ${likeCount}`
+                  : liked
+                    ? `Liked · ${likeCount}`
+                    : `Like this event · ${likeCount}`}
               </Text>
             </>
           )}
@@ -147,6 +168,52 @@ const EventActionBar: React.FC<EventActionBarProps> = ({
           <Text style={{ fontSize: 13, fontWeight: "600", color: "#626670" }}>
             You&apos;re hosting this event
           </Text>
+        </View>
+        <View style={{ flexDirection: "column", gap: 6, alignItems: "stretch" }}>
+          {onEdit && (
+            <TouchableOpacity
+              onPress={onEdit}
+              activeOpacity={0.85}
+              style={{
+                height: 52,
+                paddingHorizontal: 12,
+                borderRadius: 14,
+                backgroundColor: "#FFFFFF",
+                borderWidth: 1.5,
+                borderColor: "#000000",
+                alignItems: "center",
+                justifyContent: "center",
+                flexDirection: "row",
+                gap: 6,
+              }}
+            >
+              <Ionicons name="pencil-outline" size={16} color="#000000" />
+              <Text style={{ fontSize: 14, fontWeight: "700", color: "#000000" }}>
+                Edit
+              </Text>
+            </TouchableOpacity>
+          )}
+          {onInviteFriends && (
+            <TouchableOpacity
+              onPress={onInviteFriends}
+              activeOpacity={0.85}
+              style={{
+                height: 52,
+                paddingHorizontal: 12,
+                borderRadius: 14,
+                backgroundColor: "#000000",
+                alignItems: "center",
+                justifyContent: "center",
+                flexDirection: "row",
+                gap: 6,
+              }}
+            >
+              <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
+              <Text style={{ fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>
+                Invite
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     );
@@ -299,6 +366,7 @@ const EventActionBar: React.FC<EventActionBarProps> = ({
   }
 
   const joined = state === "upcoming-joined";
+  const showInviteWithJoined = joined && onInviteFriends;
 
   return (
     <View style={containerStyle}>
@@ -339,16 +407,38 @@ const EventActionBar: React.FC<EventActionBarProps> = ({
             )}
             <Text
               style={{
-                fontSize: 16,
+                fontSize: showInviteWithJoined ? 15 : 16,
                 fontWeight: "700",
                 color: joined ? "#000000" : "#FFFFFF",
               }}
+              numberOfLines={1}
             >
               {joined ? "You\u2019re in \u00B7 Tap to leave" : "Join Event"}
             </Text>
           </>
         )}
       </TouchableOpacity>
+      {showInviteWithJoined && (
+        <TouchableOpacity
+          onPress={onInviteFriends}
+          activeOpacity={0.85}
+          style={{
+            height: 52,
+            paddingHorizontal: 16,
+            borderRadius: 14,
+            backgroundColor: "#000000",
+            alignItems: "center",
+            justifyContent: "center",
+            flexDirection: "row",
+            gap: 6,
+          }}
+        >
+          <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
+          <Text style={{ fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>
+            Invite
+          </Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 };

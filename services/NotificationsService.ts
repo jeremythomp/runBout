@@ -68,13 +68,18 @@ export interface Notification {
     | 'event_left'
     | 'organiser_new_event'
     | 'event_invite_accepted'
-    | 'event_invite_declined';
+    | 'event_invite_declined'
+    | 'facility_admin_invite'
+    | 'facility_admin_accepted'
+    | 'facility_admin_declined'
+    | 'facility_admin_removed';
   title: string;
   message: string;
   read: boolean;
   createdAt: Date;
   relatedEventId?: string;
   relatedUserId?: string;
+  relatedRequestId?: string;
 }
 
 /**
@@ -110,6 +115,7 @@ export const getUserNotifications = async (): Promise<Notification[]> => {
         createdAt: safeToDate(data.createdAt),
         relatedEventId: data.relatedEventId,
         relatedUserId: data.relatedUserId,
+        relatedRequestId: data.relatedRequestId,
       });
     });
     
@@ -268,7 +274,8 @@ export const createNotification = async (
   title: string,
   message: string,
   relatedEventId?: string,
-  relatedUserId?: string
+  relatedUserId?: string,
+  relatedRequestId?: string
 ): Promise<void> => {
   try {
     const auth = getAuth();
@@ -298,6 +305,7 @@ export const createNotification = async (
       createdAt: serverTimestamp(),
       relatedEventId: relatedEventId || null,
       relatedUserId: relatedUserId || null,
+      relatedRequestId: relatedRequestId || null,
     });
   } catch (error) {
     console.error("Error creating notification:", error);

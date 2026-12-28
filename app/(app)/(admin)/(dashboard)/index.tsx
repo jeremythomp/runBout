@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import React, { useCallback, useEffect } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   RefreshControl,
   ScrollView,
   Text,
@@ -18,6 +19,7 @@ interface StatCardProps {
   value: number;
   icon: keyof typeof Ionicons.glyphMap;
   accentColor?: string;
+  onPress?: () => void;
 }
 
 const StatCard: React.FC<StatCardProps> = ({
@@ -25,18 +27,31 @@ const StatCard: React.FC<StatCardProps> = ({
   value,
   icon,
   accentColor = "#00B0FF",
+  onPress,
 }) => (
-  <View className="flex-1 min-w-[45%] rounded-xl bg-white p-4 border border-gray-100">
-    <View className="flex-row items-center justify-between mb-2">
-      <Text className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-        {label}
+  <Pressable
+    onPress={onPress ?? undefined}
+    disabled={!onPress}
+    className="min-w-0 flex-1"
+    style={({ pressed }) => ({
+      opacity: pressed && onPress ? 0.75 : 1,
+    })}
+  >
+    <View className="min-h-[108px] flex-1 justify-between rounded-xl border border-gray-100 bg-white p-4">
+      <View className="mb-2 flex-row items-start justify-between gap-2">
+        <Text
+          numberOfLines={2}
+          className="min-w-0 flex-1 text-xs font-semibold uppercase tracking-wide text-gray-500"
+        >
+          {label}
+        </Text>
+        <Ionicons name={icon} size={20} color={accentColor} style={{ flexShrink: 0 }} />
+      </View>
+      <Text style={{ color: accentColor }} className="text-2xl font-bold">
+        {value.toLocaleString()}
       </Text>
-      <Ionicons name={icon} size={20} color={accentColor} />
     </View>
-    <Text style={{ color: accentColor }} className="text-2xl font-bold">
-      {value.toLocaleString()}
-    </Text>
-  </View>
+  </Pressable>
 );
 
 interface QuickActionProps {
@@ -101,28 +116,35 @@ export default function AdminDashboard() {
             <ActivityIndicator color="#00B0FF" />
           </View>
         ) : (
-          <View className="flex-row flex-wrap gap-4 px-6 mb-6">
-            <StatCard
-              label="Total Users"
-              value={stats?.totalUsers ?? 0}
-              icon="people-outline"
-            />
-            <StatCard
-              label="Total Events"
-              value={stats?.totalEvents ?? 0}
-              icon="calendar-outline"
-            />
-            <StatCard
-              label="Pending Facilities"
-              value={stats?.pendingFacilities ?? 0}
-              icon="business-outline"
-              accentColor="#3ADE53"
-            />
-            <StatCard
-              label="Active Ads"
-              value={stats?.activeAds ?? 0}
-              icon="megaphone-outline"
-            />
+          <View className="mb-6 gap-4 px-6">
+            <View className="flex-row gap-4">
+              <StatCard
+                label="Total Users"
+                value={stats?.totalUsers ?? 0}
+                icon="people-outline"
+                onPress={() => router.push("/(app)/(admin)/(dashboard)/users")}
+              />
+              <StatCard
+                label="Total Events"
+                value={stats?.totalEvents ?? 0}
+                icon="calendar-outline"
+                onPress={() => router.push("/(app)/(admin)/(events)")}
+              />
+            </View>
+            <View className="flex-row gap-4">
+              <StatCard
+                label="Pending Facilities"
+                value={stats?.pendingFacilities ?? 0}
+                icon="business-outline"
+                accentColor="#3ADE53"
+              />
+              <StatCard
+                label="Active Ads"
+                value={stats?.activeAds ?? 0}
+                icon="megaphone-outline"
+                onPress={() => router.push("/(app)/(admin)/(ads)")}
+              />
+            </View>
           </View>
         )}
 
@@ -132,6 +154,11 @@ export default function AdminDashboard() {
             Quick Actions
           </Text>
           <View className="bg-white">
+            <QuickAction
+              label="Manage Users"
+              icon="people-outline"
+              onPress={() => router.push("/(app)/(admin)/(dashboard)/users")}
+            />
             <QuickAction
               label="Review Pending Facilities"
               icon="checkmark-circle-outline"

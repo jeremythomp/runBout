@@ -11,13 +11,29 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Image,
+  Modal,
   ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+
+const MONTHS = [
+  "JANUARY",
+  "FEBRUARY",
+  "MARCH",
+  "APRIL",
+  "MAY",
+  "JUNE",
+  "JULY",
+  "AUGUST",
+  "SEPTEMBER",
+  "OCTOBER",
+  "NOVEMBER",
+  "DECEMBER",
+];
 
 /** Left rail matches home “Events to Join” (solid accent bar + gray connector). */
 function TimelineEventList({
@@ -28,11 +44,7 @@ function TimelineEventList({
   onPress: (event: Event) => void;
 }) {
   return (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: 20 }}
-    >
-      <View>
+    <View>
         {events.map((event, index) => {
           const accentColor = index % 2 === 0 ? "#00B0FF" : "#3ADE53";
           const isLast = index === events.length - 1;
@@ -84,8 +96,7 @@ function TimelineEventList({
             </View>
           );
         })}
-      </View>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -94,6 +105,11 @@ const Events = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [activeTab, setActiveTab] = useState<"upcoming" | "past">("upcoming");
   const [communityEvents, setCommunityEvents] = useState<any[]>([]);
+  const [selectedPastMonthKey, setSelectedPastMonthKey] = useState<number>(() => {
+    const n = new Date();
+    return n.getFullYear() * 12 + n.getMonth();
+  });
+  const [isPastMonthDropdownOpen, setIsPastMonthDropdownOpen] = useState(false);
   
   const createdEvents = useEventStore((state) => state.userCreatedEvents || []);
   const loadUserCreatedEvents = useLoadUserCreatedEvents();
@@ -187,6 +203,55 @@ const Events = () => {
     });
   }, [allEvents]);
 
+  const pastEventMonths = useMemo(() => {
+    const seen = new Set<number>();
+    const months: { monthKey: number; label: string }[] = [];
+    [...pastEvents]
+      .sort(
+        (a, b) =>
+          new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime()
+      )
+      .forEach((event) => {
+        const d = new Date(event.startsAt);
+        const key = d.getFullYear() * 12 + d.getMonth();
+        if (!seen.has(key)) {
+          seen.add(key);
+          const name = MONTHS[d.getMonth()];
+          months.push({
+            monthKey: key,
+            label: name[0] + name.slice(1).toLowerCase(),
+          });
+        }
+      });
+    return months;
+  }, [pastEvents]);
+
+  useEffect(() => {
+    if (!pastEventMonths.length) return;
+    if (!pastEventMonths.some((m) => m.monthKey === selectedPastMonthKey)) {
+      setSelectedPastMonthKey(pastEventMonths[0].monthKey);
+    }
+  }, [pastEventMonths, selectedPastMonthKey]);
+
+  const filteredPastEvents = useMemo(() => {
+    const filtered = pastEvents.filter((event) => {
+      const d = new Date(event.startsAt);
+      return d.getFullYear() * 12 + d.getMonth() === selectedPastMonthKey;
+    });
+    return filtered.sort(
+      (a, b) =>
+        new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime()
+    );
+  }, [pastEvents, selectedPastMonthKey]);
+
+  const selectedPastMonthLabel = useMemo(() => {
+    const found = pastEventMonths.find((m) => m.monthKey === selectedPastMonthKey);
+    if (found) return found.label;
+    const idx = selectedPastMonthKey % 12;
+    const name = MONTHS[idx];
+    return name[0] + name.slice(1).toLowerCase();
+  }, [pastEventMonths, selectedPastMonthKey]);
+
   const EVENTS_TABS = useMemo(
     () => [
       { key: "upcoming", label: "Upcoming Events" },
@@ -200,8 +265,17 @@ const Events = () => {
     router.push({ pathname: "/(app)/event/[id]", params: { id: event.id } });
   }, []);
 
+  const insets = useSafeAreaInsets();
+
   return (
-    <SafeAreaView className="relative mx-8 flex-1">
+    <SafeAreaView className="relative mx-8 flex-1" edges={["top"]}>
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) }}
+      >
       <Header />
       <View className="flex-row items-center justify-between">
         <Text className="text-3xl font-bold text-gray-800">Events</Text>
@@ -334,7 +408,7 @@ const Events = () => {
       />
 
       {/* Tab content */}
-      <View className="mt-5 flex-1">
+      <View className="mt-5">
         {activeTab === "upcoming" ? (
           <View>
             {upcomingEvents.length > 0 ? (
@@ -348,7 +422,106 @@ const Events = () => {
         ) : (
           <View>
             {pastEvents.length > 0 ? (
-              <TimelineEventList events={pastEvents} onPress={handleEventPress} />
+              <>
+                {pastEventMonths.length > 0 && (
+                  <>
+                    {/* Filter Row */}
+                    <View className="mt-3 flex-row items-center justify-between">
+                      <TouchableOpacity
+                        onPress={() => setIsPastMonthDropdownOpen(true)}
+                        className="flex-row items-center gap-x-1"
+                      >
+                        <Text
+                          className="text-[10px] font-bold"
+                          style={{ color: "#626670", letterSpacing: 0.8 }}
+                        >
+                          {selectedPastMonthLabel.toUpperCase()}
+                        </Text>
+                        <Text style={{ color: "#626670", fontSize: 8 }}>▼</Text>
+                      </TouchableOpacity>
+                      <Image
+                        source={require("@/assets/images/icons/sports/Runbout_Icons__filters.png")}
+                        style={{ width: 14, height: 14, tintColor: "#626670" }}
+                        resizeMode="contain"
+                      />
+                    </View>
+
+                    <View className="mb-4" />
+
+                    {/* Month Dropdown Modal */}
+                    <Modal
+                      visible={isPastMonthDropdownOpen}
+                      transparent
+                      animationType="fade"
+                      onRequestClose={() => setIsPastMonthDropdownOpen(false)}
+                    >
+                      <TouchableOpacity
+                        style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }}
+                        activeOpacity={1}
+                        onPress={() => setIsPastMonthDropdownOpen(false)}
+                      >
+                        <View className="flex-1 items-center justify-center px-4">
+                          <TouchableOpacity
+                            activeOpacity={1}
+                            className="w-full max-w-xs rounded-lg border border-gray-200 bg-white shadow-lg"
+                            style={{ maxHeight: 400 }}
+                          >
+                            <ScrollView
+                              showsVerticalScrollIndicator
+                              bounces={false}
+                            >
+                              {pastEventMonths.map(({ monthKey, label }, index) => (
+                                <TouchableOpacity
+                                  key={monthKey}
+                                  onPress={() => {
+                                    setSelectedPastMonthKey(monthKey);
+                                    setIsPastMonthDropdownOpen(false);
+                                  }}
+                                  className={`px-4 py-3 ${
+                                    selectedPastMonthKey === monthKey
+                                      ? "bg-gray-50"
+                                      : ""
+                                  } ${
+                                    index < pastEventMonths.length - 1
+                                      ? "border-b border-gray-100"
+                                      : ""
+                                  }`}
+                                >
+                                  <Text
+                                    className={`text-[10px] ${
+                                      selectedPastMonthKey === monthKey
+                                        ? "font-bold text-gray-900"
+                                        : "font-semibold text-gray-700"
+                                    }`}
+                                    style={{
+                                      letterSpacing:
+                                        selectedPastMonthKey === monthKey
+                                          ? 0.8
+                                          : 0.5,
+                                    }}
+                                  >
+                                    {label.toUpperCase()}
+                                  </Text>
+                                </TouchableOpacity>
+                              ))}
+                            </ScrollView>
+                          </TouchableOpacity>
+                        </View>
+                      </TouchableOpacity>
+                    </Modal>
+                  </>
+                )}
+                {filteredPastEvents.length > 0 ? (
+                  <TimelineEventList
+                    events={filteredPastEvents}
+                    onPress={handleEventPress}
+                  />
+                ) : (
+                  <Text className="text-gray-500">
+                    No events in {selectedPastMonthLabel}.
+                  </Text>
+                )}
+              </>
             ) : (
               <Text className="text-gray-500">No past events to display.</Text>
             )}
@@ -356,6 +529,7 @@ const Events = () => {
         )}
       </View>
 
+      </ScrollView>
     </SafeAreaView>
   );
 };

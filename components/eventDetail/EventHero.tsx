@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import React from "react";
 import { Share, Text, TouchableOpacity, View } from "react-native";
 import Animated, {
@@ -41,6 +42,7 @@ interface EventHeroProps {
   collapsedHeight: number;
   onBack: () => void;
   shareMessage?: string;
+  bannerUrl?: string;
 }
 
 const EventHero: React.FC<EventHeroProps> = ({
@@ -53,6 +55,7 @@ const EventHero: React.FC<EventHeroProps> = ({
   collapsedHeight,
   onBack,
   shareMessage,
+  bannerUrl,
 }) => {
   const heroStyle = useAnimatedStyle(() => ({
     height: interpolate(
@@ -120,6 +123,48 @@ const EventHero: React.FC<EventHeroProps> = ({
         heroStyle,
       ]}
     >
+      {bannerUrl ? (
+        <>
+          <Image
+            source={{ uri: bannerUrl }}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+            }}
+            contentFit="cover"
+            transition={200}
+            cachePolicy="memory-disk"
+            recyclingKey={bannerUrl}
+          />
+          <View
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              experimental_backgroundImage:
+                "linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))",
+            }}
+          />
+          {isPast ? (
+            <View
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: "rgba(0,0,0,0.55)",
+              }}
+            />
+          ) : null}
+        </>
+      ) : null}
+
       {/* Pinned top actions */}
       <View
         style={{
@@ -159,7 +204,6 @@ const EventHero: React.FC<EventHeroProps> = ({
         </Animated.View>
         <View style={{ flexDirection: "row", gap: 10 }}>
           <ActionButton name="share-outline" onPress={handleShare} />
-          <ActionButton name="ellipsis-horizontal" />
         </View>
       </View>
 

@@ -1,5 +1,11 @@
 import Button from "@/components/Button";
 import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
+import { leaveMembership } from "@/services/FacilityMembershipService";
+import {
+  useActiveMemberships,
+  useLoadUserMemberships,
+  useFacilityMembershipStore,
+} from "@/stores/facilityMembershipStore";
 import { Ionicons } from "@expo/vector-icons";
 import { getAuth, signOut } from "@react-native-firebase/auth";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
@@ -45,6 +51,10 @@ const Settings = () => {
   const updateNotificationPreferences = useUserStore(
     (s) => s.updateNotificationPreferences
   );
+  const activeMemberships = useActiveMemberships();
+  const loadUserMemberships = useLoadUserMemberships();
+  const clearActiveManagedFacilityIfRevoked =
+    useFacilityMembershipStore.getState().clearActiveManagedFacilityIfRevoked;
   const prefs = normalizeNotificationPreferences(currentUser?.notificationPreferences);
 
   const [signingOut, setSigningOut] = useState(false);
@@ -53,7 +63,49 @@ const Settings = () => {
   useFocusEffect(
     useCallback(() => {
       loadCurrentUser(true);
-    }, [loadCurrentUser])
+      if (currentUser?.id && !currentUser.isFacility) {
+        void loadUserMemberships(currentUser.id, true);
+      }
+    }, [loadCurrentUser, currentUser?.id, currentUser?.isFacility, loadUserMemberships])
+  );
+
+  const handleLeaveFacilityAdmin = useCallback(
+    (membershipId: string, facilityName: string, facilityId: string) => {
+      Alert.alert(
+        "Revoke admin access",
+        `Stop managing ${facilityName}? You will lose access to its dashboard and requests.`,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Revoke access",
+            style: "destructive",
+            onPress: () => {
+              void (async () => {
+                try {
+                  await leaveMembership(membershipId);
+                  clearActiveManagedFacilityIfRevoked(facilityId);
+                  if (currentUser?.id) {
+                    await loadUserMemberships(currentUser.id, true);
+                  }
+                } catch (error) {
+                  Alert.alert(
+                    "Error",
+                    error instanceof Error
+                      ? error.message
+                      : "Failed to revoke admin access."
+                  );
+                }
+              })();
+            },
+          },
+        ]
+      );
+    },
+    [
+      clearActiveManagedFacilityIfRevoked,
+      currentUser?.id,
+      loadUserMemberships,
+    ]
   );
 
   const handleSignOut = useCallback(async () => {
@@ -140,6 +192,40 @@ const Settings = () => {
         <View className="px-6">
           <SettingItem label="Edit Profile" onPress={handleProfile} />
           <SettingItem label="Notifications" onPress={handleNotifications} />
+          {activeMemberships.length > 0 ? (
+            <View className="border-b border-gray-300 py-4">
+              <Text className="mb-3 text-base font-semibold text-gray-900">
+                Facility Admin Access
+              </Text>
+              {activeMemberships.map((membership) => (
+                <View
+                  key={membership.id}
+                  className="mb-3 flex-row items-center justify-between rounded-xl bg-white px-3 py-3"
+                >
+                  <View className="mr-3 flex-1">
+                    <Text className="text-base text-gray-900">
+                      {membership.facilityName}
+                    </Text>
+                    <Text className="text-xs text-gray-500">Active admin</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() =>
+                      handleLeaveFacilityAdmin(
+                        membership.id,
+                        membership.facilityName,
+                        membership.facilityId
+                      )
+                    }
+                    className="rounded-lg bg-red-50 px-3 py-2"
+                  >
+                    <Text className="text-xs font-semibold text-red-600">
+                      Revoke access
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          ) : null}
           <SettingItem
             label="Push Notifications"
             showArrow={false}

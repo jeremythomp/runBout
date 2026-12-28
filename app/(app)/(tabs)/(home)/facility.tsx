@@ -5,13 +5,19 @@ import FacilityEventCard from "@/components/FacilityEventCard";
 import Header from "@/components/Header";
 import RequestsTab from "@/components/RequestsTab";
 import { Event, getFacilityEvents } from "@/services/EventService";
+import {
+  useBookingRequests,
+  useLoadAllRequestsForFacility,
+  useRequestsFocusToken,
+} from "@/stores/requestStore";
 import { useCurrentUser } from "@/stores/userStore";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  LayoutChangeEvent,
   Modal,
   RefreshControl,
   ScrollView,
@@ -24,6 +30,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterOption = "ascending" | "descending" | "own" | "external";
 
+export interface FacilityHomeScreenProps {
+  facilityId?: string;
+  facilityName?: string;
+  isDelegated?: boolean;
+}
+
 function timelineAccentForEvent(event: Event, index: number): string {
   if (new Date(event.startsAt) < new Date()) {
     return "#000000";
@@ -31,8 +43,15 @@ function timelineAccentForEvent(event: Event, index: number): string {
   return index % 2 === 0 ? "#00B0FF" : "#3ADE53";
 }
 
-const FacilityHomeScreen = () => {
+const FacilityHomeScreen = ({
+  facilityId: facilityIdProp,
+  facilityName: facilityNameProp,
+  isDelegated = false,
+}: FacilityHomeScreenProps) => {
   const currentUser = useCurrentUser();
+  const resolvedFacilityId = facilityIdProp ?? currentUser?.id ?? "";
+  const resolvedFacilityName =
+    facilityNameProp ?? currentUser?.facilityName ?? "";
   const [activeTab, setActiveTab] = useState<"events" | "calendar" | "requests">("events");
   const [search, setSearch] = useState("");
   const [events, setEvents] = useState<Event[]>([]);
@@ -57,15 +76,48 @@ const FacilityHomeScreen = () => {
     []
   );
 
+  const bookingRequests = useBookingRequests();
+  const loadAllRequests = useLoadAllRequestsForFacility();
+  const requestsFocusToken = useRequestsFocusToken();
+
+  useEffect(() => {
+    if (resolvedFacilityId) {
+      void loadAllRequests(resolvedFacilityId);
+    }
+  }, [resolvedFacilityId, loadAllRequests]);
+
+  // Scroll position of the Requests section, captured via onLayout so we can
+  // jump straight to it when a booking request notification is tapped.
+  const scrollViewRef = useRef<ScrollView>(null);
+  const requestsSectionY = useRef(0);
+  const onRequestsSectionLayout = useCallback((event: LayoutChangeEvent) => {
+    requestsSectionY.current = event.nativeEvent.layout.y;
+  }, []);
+
+  // React to notification-driven focus: jump to the Requests tab, refresh
+  // with the latest data, and scroll to the section.
+  useEffect(() => {
+    if (requestsFocusToken === 0 || !resolvedFacilityId) return;
+    setActiveTab("requests");
+    void loadAllRequests(resolvedFacilityId, true);
+    const timeout = setTimeout(() => {
+      scrollViewRef.current?.scrollTo({ y: requestsSectionY.current, animated: true });
+    }, 150);
+    return () => clearTimeout(timeout);
+  }, [requestsFocusToken, resolvedFacilityId, loadAllRequests]);
+
   const loadFacilityEvents = useCallback(
     async (options?: { silent?: boolean }) => {
-      if (!currentUser?.id) return;
+      if (!resolvedFacilityId) return;
       const silent = options?.silent === true;
       try {
         if (!silent) {
           setIsLoading(true);
         }
-        const facilityEvents = await getFacilityEvents(currentUser.id, currentUser.id);
+        const facilityEvents = await getFacilityEvents(
+          resolvedFacilityId,
+          resolvedFacilityId
+        );
         setEvents(facilityEvents);
       } catch (error) {
         console.error("Error loading facility events:", error);
@@ -75,7 +127,7 @@ const FacilityHomeScreen = () => {
         }
       }
     },
-    [currentUser?.id]
+    [resolvedFacilityId]
   );
 
   useEffect(() => {
@@ -109,12 +161,14 @@ const FacilityHomeScreen = () => {
     if (activeFilter) {
       switch (activeFilter) {
         case "own":
-          // Events created by facility
-          result = result.filter(event => event.createdByUserId === currentUser?.id);
+          result = result.filter(
+            (event) => event.createdByUserId === resolvedFacilityId
+          );
           break;
         case "external":
-          // Events created by other users at this facility
-          result = result.filter(event => event.createdByUserId !== currentUser?.id);
+          result = result.filter(
+            (event) => event.createdByUserId !== resolvedFacilityId
+          );
           break;
         case "ascending":
           result = [...result].sort((a, b) => 
@@ -130,7 +184,7 @@ const FacilityHomeScreen = () => {
     }
     
     return result;
-  }, [events, search, activeFilter, currentUser?.id]);
+  }, [events, search, activeFilter, resolvedFacilityId]);
 
   // Get events for selected calendar date
   const eventsForSelectedDate = useMemo(() => {
@@ -216,6 +270,7 @@ const FacilityHomeScreen = () => {
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]" edges={['top']}>
       <ScrollView
+        ref={scrollViewRef}
         className="flex-1"
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -235,11 +290,12 @@ const FacilityHomeScreen = () => {
         {/* Title Section */}
         <View className="mt-6 px-6">
           <Text className="text-2xl font-bold text-black">Events Dashboard</Text>
-          {currentUser?.facilityName && (
+          {resolvedFacilityName ? (
             <Text className="text-[10px] text-black">
-              {currentUser.facilityName}
+              {resolvedFacilityName}
+              {isDelegated ? " (Managing)" : ""}
             </Text>
-          )}
+          ) : null}
         </View>
 
         {/* Search Bar and Create Event Button - Same Row */}
@@ -392,6 +448,7 @@ const FacilityHomeScreen = () => {
             <View className="px-6">
               <FacilityCalendar
                 events={events}
+                pendingRequests={bookingRequests.filter((r) => r.status === "pending")}
                 selectedDate={selectedDate}
                 onDateSelect={handleDateSelect}
               />
@@ -470,8 +527,11 @@ const FacilityHomeScreen = () => {
         )}
 
         {activeTab === "requests" && (
-          <View className="mt-6 px-6 pb-6">
-            <RequestsTab />
+          <View className="mt-6 px-6 pb-6" onLayout={onRequestsSectionLayout}>
+            <RequestsTab
+              facilityId={resolvedFacilityId}
+              isDelegated={isDelegated}
+            />
           </View>
         )}
       </ScrollView>

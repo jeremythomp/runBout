@@ -1,10 +1,16 @@
 import "@/global.css";
+import { ToastProvider } from "@/context/useToast";
 import { useEventStore } from "@/stores/eventStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { useRequestStore } from "@/stores/requestStore";
 import { useInitializeSports } from "@/stores/sportsStore";
 import { useAdminStore } from "@/stores/adminStore";
+import { useFacilityMembershipStore } from "@/stores/facilityMembershipStore";
 import { useUserStore, getInitials, User } from "@/stores/userStore";
+import {
+  isUserAccountBlocked,
+  signOutAndShowAccountBlocked,
+} from "@/utils/accountBlocked";
 import { FirebaseAuthTypes, getAuth, onAuthStateChanged } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import {
@@ -121,6 +127,16 @@ export default function RootLayout() {
 
       const userData = userDoc.data();
 
+      const blockedReason = isUserAccountBlocked({
+        suspended: userData?.suspended,
+        deactivated: userData?.deactivated,
+      });
+      if (blockedReason) {
+        if (isCancelled()) return;
+        await signOutAndShowAccountBlocked(blockedReason);
+        return;
+      }
+
       // Populate userStore with fetched data before navigation
       // This ensures useIsFacility() returns correct value immediately
       const isFacility = userData?.isFacility || false;
@@ -142,7 +158,10 @@ export default function RootLayout() {
         createdAt: userData?.createdAt?.toDate?.() || new Date(),
         updatedAt: userData?.updatedAt?.toDate?.() || new Date(),
         isFacility: isFacility,
+        facilityStatus: userData?.facilityStatus,
         isPlatformAdmin: userData?.isPlatformAdmin || false,
+        suspended: userData?.suspended || false,
+        deactivated: userData?.deactivated || false,
         accountType: userData?.accountType || (isFacility ? 'facility' : 'individual'),
         // Facility-specific fields
         facilityName: userData?.facilityName || '',
@@ -156,6 +175,7 @@ export default function RootLayout() {
         amenities: userData?.amenities || [],
         equipment: userData?.equipment || [],
         facilityFeatures: userData?.facilityFeatures || [],
+        fieldTypes: userData?.fieldTypes || [],
       };
 
       // Set the user in store BEFORE navigating
@@ -204,6 +224,7 @@ export default function RootLayout() {
       useRequestStore.getState().reset();
       useNotificationStore.getState().reset();
       useAdminStore.getState().reset();
+      useFacilityMembershipStore.getState().reset();
       router.replace("/(auth)");
     } else {
       setIsResolvingAuthRoute(true);
@@ -228,13 +249,15 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider value={DefaultTheme}>
-        <View style={{ flex: 1 }}>
-          <Slot />
-          {isResolvingAuthRoute ? <AuthRouteSplash /> : null}
-        </View>
-        <StatusBar style="dark" />
-      </ThemeProvider>
+      <ToastProvider>
+        <ThemeProvider value={DefaultTheme}>
+          <View style={{ flex: 1 }}>
+            <Slot />
+            {isResolvingAuthRoute ? <AuthRouteSplash /> : null}
+          </View>
+          <StatusBar style="dark" />
+        </ThemeProvider>
+      </ToastProvider>
     </GestureHandlerRootView>
   );
 }

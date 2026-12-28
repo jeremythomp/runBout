@@ -32,6 +32,10 @@ interface RequestState {
   lastFetchTime: number | null;
   lastUserRequestsFetchTime: number | null;
 
+  // Notification-driven focus (jump to a specific request from the Requests tab)
+  focusedRequestId: string | null;
+  requestsFocusToken: number;
+
   // Actions
   loadAllRequestsForFacility: (facilityId: string, forceRefresh?: boolean) => Promise<void>;
   loadBookingRequestsForFacility: (facilityId: string, forceRefresh?: boolean) => Promise<void>;
@@ -40,6 +44,8 @@ interface RequestState {
   updateStatus: (requestId: string, status: RequestStatusType) => Promise<void>;
   approveRequest: (requestId: string) => Promise<void>;
   rejectRequest: (requestId: string) => Promise<void>;
+  focusRequests: (requestId?: string | null) => void;
+  clearRequestsFocus: () => void;
   clearRequests: () => void;
   clearError: () => void;
   reset: () => void;
@@ -68,6 +74,10 @@ export const useRequestStore = create<RequestState>((set, get) => ({
   // Initial cache timestamps
   lastFetchTime: null,
   lastUserRequestsFetchTime: null,
+
+  // Initial notification-driven focus state
+  focusedRequestId: null,
+  requestsFocusToken: 0,
 
   /**
    * Load all requests (booking + participation) for a facility
@@ -311,6 +321,28 @@ export const useRequestStore = create<RequestState>((set, get) => ({
   },
 
   /**
+   * Focus a specific request (e.g. from a notification tap) so the
+   * Requests tab can filter to it, pin it to the top, and highlight it.
+   * Increments a token on every call so repeat taps on the same request
+   * still re-trigger the focus effect.
+   */
+  focusRequests: (requestId?: string | null) => {
+    set((state) => ({
+      focusedRequestId: requestId ?? null,
+      requestsFocusToken: state.requestsFocusToken + 1,
+    }));
+  },
+
+  /**
+   * Clear the current focus once it has been consumed by the Requests tab.
+   * Resets the token too so a later, unrelated remount of the Requests tab
+   * doesn't re-trigger the booking filter/highlight from a stale token.
+   */
+  clearRequestsFocus: () => {
+    set({ focusedRequestId: null, requestsFocusToken: 0 });
+  },
+
+  /**
    * Clear all requests from store
    */
   clearRequests: () => {
@@ -323,6 +355,8 @@ export const useRequestStore = create<RequestState>((set, get) => ({
       lastFetchTime: null,
       lastUserRequestsFetchTime: null,
       error: null,
+      focusedRequestId: null,
+      requestsFocusToken: 0,
     });
   },
 
@@ -350,6 +384,8 @@ export const useRequestStore = create<RequestState>((set, get) => ({
       error: null,
       lastFetchTime: null,
       lastUserRequestsFetchTime: null,
+      focusedRequestId: null,
+      requestsFocusToken: 0,
     });
   },
 }));
@@ -377,5 +413,9 @@ export const useApproveRequest = () => useRequestStore((state) => state.approveR
 export const useRejectRequest = () => useRequestStore((state) => state.rejectRequest);
 export const useClearRequests = () => useRequestStore((state) => state.clearRequests);
 export const useClearRequestError = () => useRequestStore((state) => state.clearError);
+export const useFocusedRequestId = () => useRequestStore((state) => state.focusedRequestId);
+export const useRequestsFocusToken = () => useRequestStore((state) => state.requestsFocusToken);
+export const useFocusRequests = () => useRequestStore((state) => state.focusRequests);
+export const useClearRequestsFocus = () => useRequestStore((state) => state.clearRequestsFocus);
 
 

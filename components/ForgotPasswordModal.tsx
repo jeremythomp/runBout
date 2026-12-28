@@ -1,4 +1,5 @@
 import Button from "@/components/Button";
+import { getPasswordResetMessage } from "@/utils/firebaseAuthMessages";
 import { getAuth, sendPasswordResetEmail } from "@react-native-firebase/auth";
 import React, { useEffect, useState } from "react";
 import {
@@ -46,7 +47,7 @@ const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
       scale.value = withTiming(0.8, { duration: 150 });
       opacity.value = withTiming(0, { duration: 150 });
     }
-  }, [visible]);
+  }, [visible, initialEmail, opacity, scale]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -76,23 +77,12 @@ const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     try {
       await sendPasswordResetEmail(getAuth(), trimmed);
       setSuccess(true);
-    } catch (err: any) {
-      switch (err?.code) {
-        case "auth/user-not-found":
-          setError("No account found with this email address.");
-          break;
-        case "auth/invalid-email":
-          setError("Please enter a valid email address.");
-          break;
-        case "auth/too-many-requests":
-          setError("Too many requests. Please wait a moment and try again.");
-          break;
-        case "auth/network-request-failed":
-          setError("Network error. Please check your connection and try again.");
-          break;
-        default:
-          setError("Something went wrong. Please try again.");
-      }
+    } catch (err: unknown) {
+      const code =
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code?: string }).code)
+          : undefined;
+      setError(getPasswordResetMessage(code));
     } finally {
       setLoading(false);
     }
@@ -137,7 +127,7 @@ const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                   Reset Password
                 </Text>
                 <Text className="mt-1 text-sm text-gray-500">
-                  Enter your email and we'll send you a reset link.
+                  Enter your email and we&apos;ll send you a reset link.
                 </Text>
               </View>
 

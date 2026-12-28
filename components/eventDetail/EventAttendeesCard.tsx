@@ -12,6 +12,11 @@ interface EventAttendeesCardProps {
   capacity: number;
   attendees: AttendeeAvatar[];
   isPast: boolean;
+  /** When set with total > 0, "See all" opens the full attendee list. */
+  onSeeAllPress?: () => void;
+  /** When set with onInvitePress, show the "Invite friends" control for upcoming events. */
+  showInviteCta?: boolean;
+  onInvitePress?: () => void;
 }
 
 const AVATAR_SIZE = 40;
@@ -57,9 +62,17 @@ const EventAttendeesCard: React.FC<EventAttendeesCardProps> = ({
   capacity,
   attendees,
   isPast,
+  onSeeAllPress,
+  showInviteCta,
+  onInvitePress,
 }) => {
+  const canInvite = Boolean(
+    !isPast && showInviteCta && onInvitePress
+  );
   const visible = attendees.slice(0, 6);
   const extra = Math.max(0, total - visible.length);
+  const hasGreatTurnout = capacity > 0 && total >= capacity / 2;
+  const attendeeLabel = `${total} attendee${total === 1 ? "" : "s"}`;
 
   return (
     <View
@@ -86,9 +99,25 @@ const EventAttendeesCard: React.FC<EventAttendeesCardProps> = ({
         <Text style={{ fontSize: 16, fontWeight: "700", color: "#000000" }}>
           {isPast ? "Who showed up" : "Who's going"}
         </Text>
-        <Text style={{ fontSize: 12, fontWeight: "600", color: "#00B0FF" }}>
-          See all {total}
-        </Text>
+        {total > 0 ? (
+          onSeeAllPress ? (
+            <TouchableOpacity
+              onPress={onSeeAllPress}
+              activeOpacity={0.75}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "600", color: "#00B0FF" }}>
+                See all {total}
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <Text style={{ fontSize: 12, fontWeight: "600", color: "#00B0FF" }}>
+              See all {total}
+            </Text>
+          )
+        ) : (
+          <View style={{ minWidth: 1 }} />
+        )}
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -119,8 +148,9 @@ const EventAttendeesCard: React.FC<EventAttendeesCardProps> = ({
             </Text>
           </View>
         )}
-        {!isPast && (
+        {canInvite && (
           <TouchableOpacity
+            onPress={onInvitePress}
             activeOpacity={0.85}
             style={{
               marginLeft: 14,
@@ -168,8 +198,14 @@ const EventAttendeesCard: React.FC<EventAttendeesCardProps> = ({
             <Text style={{ fontSize: 14 }}>🏆</Text>
           </View>
           <Text style={{ fontSize: 12, color: "#000000", lineHeight: 17, flex: 1 }}>
-            <Text style={{ fontWeight: "700" }}>Great turnout. </Text>
-            {total} out of {capacity} attended.
+            {hasGreatTurnout ? (
+              <>
+                <Text style={{ fontWeight: "700" }}>Great turnout. </Text>
+                {total} out of {capacity} attended.
+              </>
+            ) : (
+              attendeeLabel
+            )}
           </Text>
         </View>
       )}

@@ -1,294 +1,254 @@
-import React, { useState, useEffect } from "react";
+import { useToast } from "@/context/useToast";
+import { inviteFacilityAdmin } from "@/services/FacilityMembershipService";
 import {
-  Modal,
-  View,
-  Text,
-  TouchableOpacity,
-  TextInput,
+  useAllUsers,
+  useAllUsersError,
+  useClearSearchResults,
+  useIsLoadingAllUsers,
+  useIsSearching,
+  useLoadAllUsers,
+  useSearchError,
+  useSearchResults,
+  useSearchUsers,
+  useCurrentUser,
+  type User,
+} from "@/stores/userStore";
+import { Ionicons } from "@expo/vector-icons";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
-  ActivityIndicator,
-  Alert,
-  Dimensions,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  Easing,
-  runOnJS,
-} from "react-native-reanimated";
-import { useForm, Controller } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { getAuth } from "@react-native-firebase/auth";
-import { doc, updateDoc, getFirestore, arrayUnion } from "@react-native-firebase/firestore";
-import { Ionicons } from "@expo/vector-icons";
-import { facilityAdminSchema, FacilityAdminFormData } from "@/schemas/facility";
-import { useUserStore } from "@/stores/userStore";
 
-const { height: SCREEN_HEIGHT } = Dimensions.get("window");
+function isEligibleAdminInviteUser(user: {
+  isFacility?: boolean;
+  accountType?: string;
+  isPlatformAdmin?: boolean;
+}): boolean {
+  return (
+    !user.isFacility &&
+    user.accountType !== "facility" &&
+    !user.isPlatformAdmin
+  );
+}
 
 interface AdminAddModalProps {
   visible: boolean;
   onClose: () => void;
+  excludedUserIds: string[];
+  onInviteSent: () => void;
 }
 
 export default function AdminAddModal({
   visible,
   onClose,
+  excludedUserIds,
+  onInviteSent,
 }: AdminAddModalProps) {
-  const [loading, setLoading] = useState(false);
-  const [internalVisible, setInternalVisible] = useState(false);
-  const loadCurrentUser = useUserStore(state => state.loadCurrentUser);
+  const currentUser = useCurrentUser();
+  const [searchText, setSearchText] = useState("");
+  const [isInviting, setIsInviting] = useState(false);
+  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Animation values
-  const backdropOpacity = useSharedValue(0);
-  const slideOffset = useSharedValue(SCREEN_HEIGHT);
+  const { show: showToast } = useToast();
 
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-    reset,
-  } = useForm<FacilityAdminFormData>({
-    resolver: zodResolver(facilityAdminSchema),
-    defaultValues: {
-      firstName: "",
-      lastName: "",
-      email: "",
+  const allUsers = useAllUsers();
+  const isLoadingAllUsers = useIsLoadingAllUsers();
+  const allUsersError = useAllUsersError();
+
+  const searchResults = useSearchResults();
+  const isGlobalSearching = useIsSearching();
+  const searchUsers = useSearchUsers();
+  const loadAllUsers = useLoadAllUsers();
+  const clearSearchResults = useClearSearchResults();
+  const searchError = useSearchError();
+
+  const excludedSet = useMemo(() => new Set(excludedUserIds), [excludedUserIds]);
+
+  const eligibleBrowseUsers = useMemo(
+    () =>
+      allUsers.filter(
+        (u) => isEligibleAdminInviteUser(u) && !excludedSet.has(u.id)
+      ),
+    [allUsers, excludedSet]
+  );
+
+  const eligibleSearchResults = useMemo(
+    () =>
+      searchResults.filter(
+        (u) => isEligibleAdminInviteUser(u) && !excludedSet.has(u.id)
+      ),
+    [searchResults, excludedSet]
+  );
+
+  const getHashCode = (str: string): number => {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      const char = str.charCodeAt(i);
+      hash = (hash << 5) - hash + char;
+      hash = hash & hash;
+    }
+    return Math.abs(hash);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (visible) {
+      loadAllUsers();
+      setSearchText("");
+      clearSearchResults();
+    }
+  }, [visible, loadAllUsers, clearSearchResults]);
+
+  const debouncedSearch = useCallback(
+    (text: string) => {
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+      searchTimeoutRef.current = setTimeout(() => {
+        if (text.trim().length >= 2) {
+          searchUsers(text.trim());
+        } else {
+          clearSearchResults();
+        }
+      }, 300);
     },
-  });
+    [searchUsers, clearSearchResults]
+  );
 
-  // Handle open/close animations
-  useEffect(() => {
-    if (visible) {
-      setInternalVisible(true);
-      // Animate in
-      backdropOpacity.value = withTiming(1, { duration: 250, easing: Easing.out(Easing.ease) });
-      slideOffset.value = withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) });
-    } else {
-      // Animate out
-      backdropOpacity.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.ease) });
-      slideOffset.value = withTiming(SCREEN_HEIGHT, { 
-        duration: 250, 
-        easing: Easing.in(Easing.cubic) 
-      }, () => {
-        runOnJS(setInternalVisible)(false);
-      });
-    }
-  }, [visible, backdropOpacity, slideOffset]);
+  const handleSearchChange = (text: string) => {
+    setSearchText(text);
+    debouncedSearch(text);
+  };
 
-  // Reset form when modal opens
-  useEffect(() => {
-    if (visible) {
-      reset({
-        firstName: "",
-        lastName: "",
-        email: "",
-      });
-    }
-  }, [visible, reset]);
-
-  // Animated styles
-  const backdropStyle = useAnimatedStyle(() => ({
-    opacity: backdropOpacity.value,
-  }));
-
-  const contentStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: slideOffset.value }],
-  }));
-
-  const onSubmit = async (data: FacilityAdminFormData) => {
-    setLoading(true);
+  const handleInvite = async (user: User) => {
+    if (!currentUser?.id) return;
+    setIsInviting(true);
     try {
-      const auth = getAuth();
-      const user = auth.currentUser;
-
-      if (!user) {
-        Alert.alert("Error", "No authenticated user found");
-        setLoading(false);
-        return;
-      }
-
-      const db = getFirestore();
-      
-      // Add the new admin to the admins array
-      await updateDoc(doc(db, "users", user.uid), {
-        admins: arrayUnion({
-          firstName: data.firstName,
-          lastName: data.lastName,
-          email: data.email,
-        }),
-        updatedAt: new Date(),
-      });
-
-      // Reload user data
-      await loadCurrentUser(true);
-
-      Alert.alert("Success", "Admin added successfully");
+      await inviteFacilityAdmin(currentUser.id, user.id);
+      showToast({ message: `${user.displayName} has been invited as an admin.` });
+      onInviteSent();
       onClose();
     } catch (error) {
-      console.error("Error adding admin:", error);
-      Alert.alert("Error", "Failed to add admin. Please try again.");
+      showToast({
+        message:
+          error instanceof Error ? error.message : "Failed to send invite.",
+        variant: "error",
+      });
     } finally {
-      setLoading(false);
+      setIsInviting(false);
     }
   };
 
-  if (!internalVisible) return null;
+  const displayUsers =
+    searchText.trim().length >= 2 ? eligibleSearchResults : eligibleBrowseUsers;
 
   return (
     <Modal
-      visible={internalVisible}
-      animationType="none"
-      transparent={true}
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        className="flex-1"
+        className="flex-1 bg-[#EBEFF2]"
       >
-        <View className="flex-1 justify-end">
-          {/* Animated Backdrop */}
-          <Animated.View 
-            style={[
-              { 
-                position: 'absolute', 
-                top: 0, 
-                left: 0, 
-                right: 0, 
-                bottom: 0, 
-                backgroundColor: 'rgba(0,0,0,0.5)' 
-              },
-              backdropStyle
-            ]}
-          >
-            <TouchableOpacity 
-              style={{ flex: 1 }} 
-              activeOpacity={1} 
-              onPress={onClose}
-            />
-          </Animated.View>
-
-          {/* Animated Content */}
-          <Animated.View 
-            style={[{ maxHeight: '90%' }, contentStyle]}
-            className="rounded-t-3xl bg-white"
-          >
-            {/* Header */}
-            <View className="flex-row items-center justify-between border-b border-gray-200 px-6 py-4">
-              <Text className="text-xl font-bold text-gray-800">
-                Add Admin
-              </Text>
-              <TouchableOpacity onPress={onClose}>
-                <Ionicons name="close" size={24} color="#666" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Content */}
-            <ScrollView className="px-6 py-4" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-              <Text className="mb-4 text-sm text-gray-600">
-                Add a new administrator for your facility
-              </Text>
-
-              {/* First Name */}
-              <View className="mb-4">
-                <Text className="mb-2 text-sm font-semibold text-gray-700">
-                  First Name *
-                </Text>
-                <Controller
-                  control={control}
-                  name="firstName"
-                  render={({ field: { onChange, value } }) => (
-                    <TextInput
-                      value={value}
-                      onChangeText={onChange}
-                      placeholder="Enter first name"
-                      className="rounded-lg border border-gray-300 px-4 py-3 text-base"
-                      autoCapitalize="words"
-                    />
-                  )}
-                />
-                {errors.firstName && (
-                  <Text className="mt-1 text-sm text-red-500">
-                    {errors.firstName.message}
-                  </Text>
-                )}
-              </View>
-
-              {/* Last Name */}
-              <View className="mb-4">
-                <Text className="mb-2 text-sm font-semibold text-gray-700">
-                  Last Name *
-                </Text>
-                <Controller
-                  control={control}
-                  name="lastName"
-                  render={({ field: { onChange, value } }) => (
-                    <TextInput
-                      value={value}
-                      onChangeText={onChange}
-                      placeholder="Enter last name"
-                      className="rounded-lg border border-gray-300 px-4 py-3 text-base"
-                      autoCapitalize="words"
-                    />
-                  )}
-                />
-                {errors.lastName && (
-                  <Text className="mt-1 text-sm text-red-500">
-                    {errors.lastName.message}
-                  </Text>
-                )}
-              </View>
-
-              {/* Email */}
-              <View className="mb-4">
-                <Text className="mb-2 text-sm font-semibold text-gray-700">
-                  Email Address *
-                </Text>
-                <Controller
-                  control={control}
-                  name="email"
-                  render={({ field: { onChange, value } }) => (
-                    <TextInput
-                      value={value}
-                      onChangeText={onChange}
-                      placeholder="Enter email address"
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      className="rounded-lg border border-gray-300 px-4 py-3 text-base"
-                    />
-                  )}
-                />
-                {errors.email && (
-                  <Text className="mt-1 text-sm text-red-500">
-                    {errors.email.message}
-                  </Text>
-                )}
-              </View>
-            </ScrollView>
-
-            {/* Footer */}
-            <View className="border-t border-gray-200 px-6 pb-8 pt-4">
-              <TouchableOpacity
-                onPress={handleSubmit(onSubmit)}
-                disabled={loading}
-                className={`rounded-lg py-4 ${loading ? "bg-gray-400" : "bg-[#53E8F9]"}`}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#FFF" />
-                ) : (
-                  <Text className="text-center text-base font-bold text-black">
-                    Add Admin
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </Animated.View>
+        <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-4 py-4">
+          <Text className="text-xl font-bold text-gray-800">Invite Admin</Text>
+          <TouchableOpacity onPress={onClose}>
+            <Ionicons name="close" size={24} color="#666" />
+          </TouchableOpacity>
         </View>
+
+        <View className="px-4 py-3">
+          <Text className="mb-3 text-sm text-gray-600">
+            Search for an individual user to invite as a facility administrator.
+          </Text>
+          <View className="flex-row items-center rounded-lg border border-gray-300 bg-white px-3">
+            <Ionicons name="search" size={18} color="#969696" />
+            <TextInput
+              value={searchText}
+              onChangeText={handleSearchChange}
+              placeholder="Search by name or email"
+              className="ml-2 flex-1 py-3 text-base"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+        </View>
+
+        <ScrollView className="flex-1 px-4" keyboardShouldPersistTaps="handled">
+          {isLoadingAllUsers || isGlobalSearching ? (
+            <View className="items-center py-8">
+              <ActivityIndicator size="large" color="#00B0FF" />
+            </View>
+          ) : allUsersError || searchError ? (
+            <Text className="py-4 text-center text-red-500">
+              {allUsersError || searchError}
+            </Text>
+          ) : displayUsers.length === 0 ? (
+            <Text className="py-4 text-center text-gray-500">
+              {searchText.trim().length >= 2
+                ? "No eligible users found"
+                : "No users available to invite"}
+            </Text>
+          ) : (
+            displayUsers.map((user) => {
+              const avatarColor =
+                ["#00B0FF", "#8B5CF6", "#10B981", "#F59E0B", "#EF4444"][
+                  getHashCode(user.id) % 5
+                ];
+              return (
+                <View
+                  key={user.id}
+                  className="mb-2 flex-row items-center justify-between rounded-xl bg-white p-3 shadow-sm"
+                >
+                  <View className="flex-row items-center gap-3">
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                        backgroundColor: avatarColor,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text className="text-sm font-bold text-white">
+                        {user.initials}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text className="text-base font-medium text-gray-900">
+                        {user.displayName}
+                      </Text>
+                      <Text className="text-xs text-gray-500">{user.email}</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => void handleInvite(user)}
+                    disabled={isInviting}
+                    className={`rounded-lg px-3 py-2 ${isInviting ? "bg-gray-300" : "bg-[#53E8F9]"}`}
+                  >
+                    <Text className="text-xs font-bold text-black">Invite</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })
+          )}
+        </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
-

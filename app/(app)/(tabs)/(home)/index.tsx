@@ -3,12 +3,19 @@ import AnimatedTabBar from "@/components/AnimatedTabBar";
 import EventCardMain from "@/components/EventCardMain";
 import EventCardUpcoming from "@/components/EventCardUpcoming";
 import Header from "@/components/Header";
+import HomeModeSwitcher from "@/components/HomeModeSwitcher";
 import { useUserWelcome } from "@/hooks/useUserWelcome";
 import { Ad, getActiveAds } from "@/services/AdminService";
 import { Event, getEventsToJoin } from "@/services/EventService";
-import { useCommunityEvents, useLoadAllEvents, useUserCreatedEvents, useUserJoinedEvents } from "@/stores/eventStore";
+import { useLoadAllEvents, useUserCreatedEvents, useUserJoinedEvents } from "@/stores/eventStore";
+import {
+  useActiveManagedFacilityId,
+  useActiveMemberships,
+  useLoadUserMemberships,
+} from "@/stores/facilityMembershipStore";
 import { useCurrentUser, useIsFacility } from "@/stores/userStore";
 import { getAuth } from "@react-native-firebase/auth";
+import { useFocusEffect } from "@react-navigation/native";
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -35,7 +42,6 @@ const IndividualHomeScreen = () => {
   // Event states
   const userCreatedEvents = useUserCreatedEvents();
   const userJoinedEvents = useUserJoinedEvents();
-  const communityEvents = useCommunityEvents();
   const loadAllEvents = useLoadAllEvents();
   const currentUser = useCurrentUser();
   
@@ -48,7 +54,7 @@ const IndividualHomeScreen = () => {
   const [eventsToJoinLoading, setEventsToJoinLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState<string | "ALL">("ALL");
   const [isMonthDropdownOpen, setIsMonthDropdownOpen] = useState(false);
-  const [currentEventPage, setCurrentEventPage] = useState(0);
+  const [selectedPastMonth, setSelectedPastMonth] = useState<number | null>(null);
   const [activeAds, setActiveAds] = useState<Ad[]>([]);
 
   const openEventDetail = useCallback((event: Event) => {
@@ -145,7 +151,7 @@ const IndividualHomeScreen = () => {
         console.error("Error loading active ads:", err);
         setActiveAds([]);
       });
-  }, [currentUser?.id]);
+  }, [currentUser]);
 
   // Filter events to join by selected month
   const filteredEventsToJoin = useMemo(() => {
@@ -160,11 +166,6 @@ const IndividualHomeScreen = () => {
     });
   }, [eventsToJoin, selectedMonth]);
 
-  // Reset pagination when month changes
-  useEffect(() => {
-    setCurrentEventPage(0);
-  }, [selectedMonth]);
-
   // Combine user's created and joined events
   const userEvents = [...userCreatedEvents, ...userJoinedEvents];
   
@@ -176,6 +177,25 @@ const IndividualHomeScreen = () => {
   const pastEvents = userEvents
     .filter(event => new Date(event.startsAt) < now)
     .sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime());
+
+  const pastEventMonths = useMemo(() => {
+    const seen = new Set<number>();
+    const months: { index: number; label: string; year: number }[] = [];
+    for (const event of pastEvents) {
+      const d = new Date(event.startsAt);
+      const key = d.getFullYear() * 12 + d.getMonth();
+      if (!seen.has(key)) {
+        seen.add(key);
+        months.push({ index: d.getMonth(), label: MONTHS[d.getMonth()], year: d.getFullYear() });
+      }
+    }
+    return months;
+  }, [pastEvents]);
+
+  const filteredPastEvents = useMemo(() => {
+    if (selectedPastMonth === null) return pastEvents;
+    return pastEvents.filter(e => new Date(e.startsAt).getMonth() === selectedPastMonth);
+  }, [pastEvents, selectedPastMonth]);
   
   // Get the next two upcoming events for the small cards (after the first one)
   const nextTwoEvents = upcomingEvents.slice(1, 3);
@@ -485,26 +505,81 @@ const IndividualHomeScreen = () => {
 
         {/* Past Events Content */}
         {activeTab === "past" && (
-          <View className="mt-6 px-6">
+          <View className="mt-6">
             {isLoading ? (
               <View className="h-[120px] items-center justify-center">
                 <ActivityIndicator size="large" color="#00B0FF" />
               </View>
             ) : pastEvents.length > 0 ? (
-              <View className="gap-y-4">
-                {pastEvents.map((event, index) => (
-                  <EventCardMain
-                    key={event.id}
-                    event={event}
-                    size="long"
-                    borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                    iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
-                    onPress={() => openEventDetail(event)}
-                  />
-                ))}
-              </View>
+              <>
+                {/* Month filter pills */}
+                {pastEventMonths.length > 1 && (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ paddingHorizontal: 24, gap: 8 }}
+                    className="mb-4"
+                  >
+                    <TouchableOpacity
+                      onPress={() => setSelectedPastMonth(null)}
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 6,
+                        borderRadius: 20,
+                        backgroundColor: selectedPastMonth === null ? "#00B0FF" : "#fff",
+                        borderWidth: 1.5,
+                        borderColor: selectedPastMonth === null ? "#00B0FF" : "#D9D9D9",
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: selectedPastMonth === null ? "#fff" : "#626670" }}>
+                        All
+                      </Text>
+                    </TouchableOpacity>
+                    {pastEventMonths.map(({ index, label, year }) => {
+                      const isSelected = selectedPastMonth === index;
+                      return (
+                        <TouchableOpacity
+                          key={`${year}-${index}`}
+                          onPress={() => setSelectedPastMonth(isSelected ? null : index)}
+                          style={{
+                            paddingHorizontal: 14,
+                            paddingVertical: 6,
+                            borderRadius: 20,
+                            backgroundColor: isSelected ? "#00B0FF" : "#fff",
+                            borderWidth: 1.5,
+                            borderColor: isSelected ? "#00B0FF" : "#D9D9D9",
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: "600", color: isSelected ? "#fff" : "#626670" }}>
+                            {label.charAt(0) + label.slice(1).toLowerCase()}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+                <View className="gap-y-4 px-6">
+                  {filteredPastEvents.length > 0 ? (
+                    filteredPastEvents.map((event, index) => (
+                      <EventCardMain
+                        key={event.id}
+                        event={event}
+                        size="long"
+                        borderColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
+                        iconColor={index % 2 === 0 ? "#00B0FF" : "#3ADE53"}
+                        onPress={() => openEventDetail(event)}
+                        isCreatedByUser={event.createdByUserId === currentUser?.id}
+                      />
+                    ))
+                  ) : (
+                    <View className="h-[180px] items-center justify-center rounded-xl border-2 border-dashed border-gray-300 bg-white">
+                      <Text className="text-gray-500">No events this month</Text>
+                    </View>
+                  )}
+                </View>
+              </>
             ) : (
-              <View className="h-[180px] items-center justify-center rounded-xl border-2 border-dashed border-gray-300 bg-white">
+              <View className="mx-6 h-[180px] items-center justify-center rounded-xl border-2 border-dashed border-gray-300 bg-white">
                 <Text className="text-gray-500">No past events</Text>
               </View>
             )}
@@ -520,13 +595,41 @@ const IndividualHomeScreen = () => {
 
 const Page = () => {
   const isFacility = useIsFacility();
-  
-  // Conditionally render facility or individual home screen
+  const currentUser = useCurrentUser();
+  const activeMemberships = useActiveMemberships();
+  const activeManagedFacilityId = useActiveManagedFacilityId();
+  const loadUserMemberships = useLoadUserMemberships();
+
+  useFocusEffect(
+    useCallback(() => {
+      if (currentUser?.id && !isFacility) {
+        void loadUserMemberships(currentUser.id, true);
+      }
+    }, [currentUser?.id, isFacility, loadUserMemberships])
+  );
+
   if (isFacility) {
     return <FacilityHomeScreen />;
   }
-  
-  return <IndividualHomeScreen />;
+
+  const managedMembership = activeMemberships.find(
+    (m) => m.facilityId === activeManagedFacilityId
+  );
+
+  return (
+    <View className="flex-1">
+      {activeMemberships.length > 0 ? <HomeModeSwitcher /> : null}
+      {managedMembership ? (
+        <FacilityHomeScreen
+          facilityId={managedMembership.facilityId}
+          facilityName={managedMembership.facilityName}
+          isDelegated
+        />
+      ) : (
+        <IndividualHomeScreen />
+      )}
+    </View>
+  );
 };
 
 export default Page;

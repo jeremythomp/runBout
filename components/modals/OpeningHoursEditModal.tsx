@@ -17,7 +17,7 @@ import Animated, {
   Easing,
   runOnJS,
 } from "react-native-reanimated";
-import { useForm, Controller } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getAuth } from "@react-native-firebase/auth";
 import { doc, updateDoc, getFirestore } from "@react-native-firebase/firestore";
@@ -65,7 +65,7 @@ export default function OpeningHoursEditModal({
     return acc;
   }, {} as Record<string, DaySchedule>);
 
-  const { control, handleSubmit, setValue, watch, reset } = useForm<OpeningHoursFormData>({
+  const { handleSubmit, setValue, watch, reset } = useForm<OpeningHoursFormData>({
     resolver: zodResolver(openingHoursSchema),
     defaultValues: (initialData
       ? normalizeOpeningHours(initialData)
@@ -276,7 +276,7 @@ export default function OpeningHoursEditModal({
           {/* Content */}
           <ScrollView className="px-6 py-4">
             <Text className="mb-4 text-sm text-gray-600">
-              Select the days you're open and set your hours
+              Select the days you&apos;re open and set your hours
             </Text>
             {DAYS.map((day) => renderDayRow(day))}
           </ScrollView>

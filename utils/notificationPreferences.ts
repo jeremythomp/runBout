@@ -22,7 +22,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   invitations: true,
   reminders: true,
   friendRequests: true,
-  eventUpdates: false,
+  eventUpdates: true,
   pushEnabled: true,
   emailEnabled: false,
 };

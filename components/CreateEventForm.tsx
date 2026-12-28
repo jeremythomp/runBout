@@ -1,5 +1,6 @@
 import DateTimeRangePicker from "@/components/DateTimeRangePicker";
 import LocationPicker from "@/components/LocationPicker";
+import NumberField from "@/components/NumberField";
 import { CreateEventFormData, createEventSchema } from "@/schemas/event";
 import { Friend, FriendsService } from "@/services/FriendsService";
 import { SPORTS_ICONS } from "@/utils/icons";
@@ -370,24 +371,14 @@ const CreateEventForm: React.FC<CreateEventFormProps> = ({ onSubmit }) => {
           control={control}
           name="maxParticipants"
           render={({ field: { onChange, onBlur, value } }) => (
-            <View className="flex-row items-center justify-between px-4 py-3">
-              <Text className="font-medium text-[#969696]">Max # of Participants</Text>
-              <TextInput
-                placeholder="0"
-                value={value ? value.toString() : ""}
-                onChangeText={(text) => {
-                  const numValue = parseInt(text) || 0;
-                  onChange(numValue);
-                }}
-                onBlur={onBlur}
-                keyboardType="numeric"
-                className="text-right text-gray-700"
-                style={{
-                  minWidth: 60,
-                  textAlign: "right",
-                }}
-              />
-            </View>
+            <NumberField
+              label="Max # of Participants"
+              value={value}
+              onChange={onChange}
+              onBlur={onBlur}
+              min={2}
+              testID="max-participants-input"
+            />
           )}
         />
 
@@ -434,10 +425,7 @@ const CreateEventForm: React.FC<CreateEventFormProps> = ({ onSubmit }) => {
               name: locationData.facilityName || locationData.address || '',
               address: locationData.address
             });
-            // Also set facilityId if present
-            if (locationData.facilityId) {
-              setValue('facilityId', locationData.facilityId);
-            }
+            setValue('facilityId', locationData.facilityId);
           };
 
           return (

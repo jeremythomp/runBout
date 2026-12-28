@@ -59,8 +59,11 @@ export interface User {
   createdAt?: Date;
   updatedAt?: Date;
   isFacility?: boolean;
+  facilityStatus?: 'pending' | 'approved' | 'rejected';
   accountType?: 'individual' | 'facility';
   isPlatformAdmin?: boolean;
+  suspended?: boolean;
+  deactivated?: boolean;
   // Facility-specific fields
   facilityName?: string;
   facilityType?: string;
@@ -73,6 +76,7 @@ export interface User {
   amenities?: AmenityItem[];
   equipment?: any[];
   facilityFeatures?: any[];
+  fieldTypes?: any[];
   admins?: { firstName: string; lastName: string; email: string }[];
   notificationPreferences?: NotificationPreferences;
 }
@@ -207,6 +211,7 @@ export const useUserStore = create<UserStore>((set, get) => ({
         
         const fullName = data.displayName || (data.firstName && data.lastName ? `${data.firstName} ${data.lastName}`.trim() : '') || 'Unknown User';
         
+        const isFacility = Boolean(data.isFacility);
         users.push({
           id: doc.id,
           displayName: fullName,
@@ -218,6 +223,12 @@ export const useUserStore = create<UserStore>((set, get) => ({
           selectedSports: data.selectedSports || [],
           createdAt: safeToDate(data.createdAt),
           updatedAt: safeToDate(data.updatedAt),
+          isFacility,
+          accountType:
+            data.accountType ?? (isFacility ? 'facility' : 'individual'),
+          isPlatformAdmin: data.isPlatformAdmin || false,
+          suspended: data.suspended || false,
+          deactivated: data.deactivated || false,
         });
       });
       
@@ -279,7 +290,10 @@ export const useUserStore = create<UserStore>((set, get) => ({
             updatedAt: safeToDate(data.updatedAt),
             isFacility: data.isFacility || false,
             isPlatformAdmin: data.isPlatformAdmin || false,
+            suspended: data.suspended || false,
+            deactivated: data.deactivated || false,
             accountType: data.accountType || (data.isFacility ? 'facility' : 'individual'),
+            facilityStatus: data.facilityStatus,
             // Facility-specific fields
             facilityName: data.facilityName || '',
             facilityType: data.facilityType || '',
@@ -292,6 +306,7 @@ export const useUserStore = create<UserStore>((set, get) => ({
             amenities: normalizeAmenities(data.amenities),
             equipment: data.equipment || [],
             facilityFeatures: data.facilityFeatures || [],
+            fieldTypes: data.fieldTypes || [],
             admins: data.admins || [],
             notificationPreferences: normalizeNotificationPreferences(
               data.notificationPreferences
@@ -425,6 +440,9 @@ export const useUserStore = create<UserStore>((set, get) => ({
         if (currentUserId && user.id === currentUserId) {
           return false;
         }
+        if (user.isPlatformAdmin) {
+          return false;
+        }
         
         const searchLower = searchTerm.toLowerCase();
         const matchesDisplayName = user.displayName.toLowerCase().includes(searchLower);
@@ -496,8 +514,37 @@ export const useResetUserStore = () => useUserStore(state => state.reset);
 export const useCurrentUser = () => useUserStore(state => state.currentUser);
 export const useIsFacility = () => useUserStore(state => state.currentUser?.isFacility || false);
 export const useIsPlatformAdmin = () => useUserStore(state => state.currentUser?.isPlatformAdmin || false);
+export const useIsSuspended = () =>
+  useUserStore(state => state.currentUser?.suspended === true);
+export const useIsDeactivated = () =>
+  useUserStore(state => state.currentUser?.deactivated === true);
+export const useIsAccountActive = () =>
+  useUserStore(
+    (state) =>
+      state.currentUser != null &&
+      state.currentUser.suspended !== true &&
+      state.currentUser.deactivated !== true
+  );
 export const useAccountType = () => useUserStore(state => state.currentUser?.accountType || 'individual');
 export const useSetCurrentUser = () => useUserStore(state => state.setCurrentUser);
+
+/** Returns the facilityStatus for the current user, or undefined for non-facility accounts. */
+export const useFacilityStatus = () =>
+  useUserStore(state => state.currentUser?.facilityStatus);
+
+/**
+ * Returns true when the current user is either not a facility (individuals are
+ * always "approved") or is a facility with an explicitly approved status.
+ * Missing facilityStatus is treated as approved for backward compatibility
+ * with existing facility accounts created before this field was added.
+ */
+export const useIsApprovedFacility = () =>
+  useUserStore(state => {
+    const u = state.currentUser;
+    if (!u?.isFacility) return true;
+    const s = u.facilityStatus;
+    return !s || s === 'approved';
+  });
 
 // Helper to get initials (exported for use in _layout.tsx)
 export { getInitials };

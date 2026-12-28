@@ -30,7 +30,7 @@ const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 interface AmenitiesEditModalProps {
   visible: boolean;
   onClose: () => void;
-  initialData?: Array<string | { name: string; added?: boolean; isAvailable?: boolean }>;
+  initialData?: (string | { name: string; added?: boolean; isAvailable?: boolean })[];
 }
 
 export default function AmenitiesEditModal({

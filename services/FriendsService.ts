@@ -63,6 +63,9 @@ export class FriendsService {
         if (friendDoc.exists()) {
           const friendData = friendDoc.data();
           if (friendData) {
+            if (friendData.isPlatformAdmin) {
+              continue;
+            }
             friends.push({
               id: friendDoc.id,
               displayName: `${friendData.firstName || ''} ${friendData.lastName || ''}`.trim() || friendData.email || 'Unknown',
@@ -108,6 +111,11 @@ export class FriendsService {
       
       if (!friendDoc.exists()) {
         throw new Error("User not found");
+      }
+
+      const friendDataPreview = friendDoc.data();
+      if (friendDataPreview?.isPlatformAdmin) {
+        throw new Error("You cannot add the platform admin as a friend");
       }
 
       // Add friend to current user's friends array (Cloud Function `onUserFriendsMirror`

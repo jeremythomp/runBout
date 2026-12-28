@@ -4,22 +4,35 @@ import { BookingRequest, ParticipationRequest } from "@/schemas/request";
 import {
   useApproveRequest,
   useBookingRequests,
+  useClearRequestsFocus,
+  useFocusedRequestId,
   useIsLoadingRequests,
   useLoadAllRequestsForFacility,
   useParticipationRequests,
   useRejectRequest,
+  useRequestsFocusToken,
   useUpdateRequestStatus,
 } from "@/stores/requestStore";
-import { useCurrentUser } from "@/stores/userStore";
+import { useFacilityStatus } from "@/stores/userStore";
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 type FilterType = "all" | "booking" | "participation";
 
-const RequestsTab: React.FC = () => {
-  const currentUser = useCurrentUser();
+interface RequestsTabProps {
+  facilityId: string;
+  /** When true, skip client-side facilityStatus gate (delegated admin view). */
+  isDelegated?: boolean;
+}
+
+const RequestsTab: React.FC<RequestsTabProps> = ({
+  facilityId,
+  isDelegated = false,
+}) => {
+  const facilityStatus = useFacilityStatus();
   const [filter, setFilter] = useState<FilterType>("all");
   const [refreshing, setRefreshing] = useState(false);
+  const [highlightedRequestId, setHighlightedRequestId] = useState<string | null>(null);
 
   // Request data from store
   const bookingRequests = useBookingRequests();
@@ -29,25 +42,46 @@ const RequestsTab: React.FC = () => {
   const updateStatus = useUpdateRequestStatus();
   const approveRequest = useApproveRequest();
   const rejectRequest = useRejectRequest();
+  const focusedRequestId = useFocusedRequestId();
+  const requestsFocusToken = useRequestsFocusToken();
+  const clearRequestsFocus = useClearRequestsFocus();
 
   // Load requests on mount
   useEffect(() => {
-    if (currentUser?.id) {
-      loadAllRequests(currentUser.id);
+    if (facilityId) {
+      loadAllRequests(facilityId);
     }
-  }, [currentUser?.id, loadAllRequests]);
+  }, [facilityId, loadAllRequests]);
+
+  // Consume a notification-driven focus request: default to the Booking
+  // filter and, when a specific request id was provided, highlight it.
+  useEffect(() => {
+    if (requestsFocusToken === 0) return;
+    setFilter("booking");
+    if (focusedRequestId) {
+      setHighlightedRequestId(focusedRequestId);
+    }
+    clearRequestsFocus();
+  }, [requestsFocusToken, focusedRequestId, clearRequestsFocus]);
+
+  // Fade the highlight after a few seconds so it doesn't linger indefinitely
+  useEffect(() => {
+    if (!highlightedRequestId) return;
+    const timeout = setTimeout(() => setHighlightedRequestId(null), 4000);
+    return () => clearTimeout(timeout);
+  }, [highlightedRequestId]);
 
   // Handle refresh
   const onRefresh = useCallback(async () => {
-    if (!currentUser?.id) return;
+    if (!facilityId) return;
 
     setRefreshing(true);
     try {
-      await loadAllRequests(currentUser.id, true); // Force refresh
+      await loadAllRequests(facilityId, true); // Force refresh
     } finally {
       setRefreshing(false);
     }
-  }, [currentUser?.id, loadAllRequests]);
+  }, [facilityId, loadAllRequests]);
 
   // Handle status update for participation requests (generic path)
   const handleParticipationStatusUpdate = useCallback(
@@ -91,6 +125,16 @@ const RequestsTab: React.FC = () => {
     ...filteredParticipationRequests.map((req) => ({ ...req, sortDate: req.createdAt })),
   ].sort((a, b) => b.sortDate.getTime() - a.sortDate.getTime());
 
+  // Pin the notification-highlighted request to the top so it's visible
+  // right where the parent screen scrolls to.
+  if (highlightedRequestId) {
+    const pinnedIndex = allFilteredRequests.findIndex((r) => r.id === highlightedRequestId);
+    if (pinnedIndex > 0) {
+      const [pinned] = allFilteredRequests.splice(pinnedIndex, 1);
+      allFilteredRequests.unshift(pinned);
+    }
+  }
+
   // Filter Button Component
   const FilterButton = ({
     type,
@@ -118,6 +162,46 @@ const RequestsTab: React.FC = () => {
       </TouchableOpacity>
     );
   };
+
+  if (!isDelegated && facilityStatus && facilityStatus !== "approved") {
+    const isPending = facilityStatus === "pending";
+    return (
+      <View className="flex-1 items-center justify-center px-8 py-16">
+        <View
+          style={{
+            backgroundColor: isPending ? "#FFF8E1" : "#FFF0F0",
+            borderRadius: 16,
+            padding: 24,
+            alignItems: "center",
+            gap: 12,
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 16,
+              fontWeight: "700",
+              color: isPending ? "#F59E0B" : "#EF4444",
+              textAlign: "center",
+            }}
+          >
+            {isPending ? "Pending Approval" : "Account Not Approved"}
+          </Text>
+          <Text
+            style={{
+              fontSize: 13,
+              color: "#626670",
+              textAlign: "center",
+              lineHeight: 20,
+            }}
+          >
+            {isPending
+              ? "Your facility account is pending review. Requests will be visible once your account has been approved by the platform."
+              : "Your facility account application was not approved. Please contact support for assistance."}
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View className="flex-1">
@@ -161,6 +245,7 @@ const RequestsTab: React.FC = () => {
                   key={request.id}
                   request={request as BookingRequest & { id: string }}
                   onStatusUpdate={handleBookingStatusUpdate}
+                  highlighted={request.id === highlightedRequestId}
                 />
               );
             } else {

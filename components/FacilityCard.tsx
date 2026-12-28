@@ -36,7 +36,7 @@ const FacilityCard: React.FC<FacilityCardProps> = ({ facility, visible, onDismis
       translateY.value = withTiming(CARD_MAX_HEIGHT, { duration: 200 });
       backdropOpacity.value = withTiming(0, { duration: 100 });
     }
-  }, [visible]);
+  }, [visible, translateY, backdropOpacity]);
 
   const gesture = Gesture.Pan()
     .onStart(() => {
@@ -240,7 +240,8 @@ const FacilityCard: React.FC<FacilityCardProps> = ({ facility, visible, onDismis
             {/* Info Note */}
             <View className="mt-2 rounded-xl bg-[#EBEFF2] p-3">
               <Text className="text-center text-xs text-[#969696]">
-                This location is a registered facility. Tap "Done" to select this location for your event.
+                This location is a registered facility. Tap &quot;Done&quot; to select this location for
+                your event.
               </Text>
             </View>
           </ScrollView>

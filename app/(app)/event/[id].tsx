@@ -12,20 +12,31 @@ import EventHero, {
 import EventHostCard from "@/components/eventDetail/EventHostCard";
 import EventLocationCard from "@/components/eventDetail/EventLocationCard";
 import EventMetaGrid from "@/components/eventDetail/EventMetaGrid";
+import FriendsListModal from "@/components/FriendsListModal";
+import InviteFriendsModal from "@/components/eventDetail/InviteFriendsModal";
+import { useEventBanner } from "@/hooks/useEventBanner";
 import {
   acceptEventInvite,
   declineEventInvite,
   Event,
+  EVENT_EDIT_WINDOW_MS,
   getEventById,
 } from "@/services/EventService";
+import { Friend } from "@/services/FriendsService";
 import {
   useIsEventLiked,
   useIsJoiningOrLeavingEvent,
   useJoinEvent,
   useLeaveEvent,
+  useRemoveEventParticipant,
   useToggleEventLike,
 } from "@/stores/eventStore";
 import { useCurrentUser, useIsPlatformAdmin } from "@/stores/userStore";
+import { formatEventShareMessage } from "@/utils/eventShare";
+import {
+  fallbackParticipantFriend,
+  friendLikeFromUserDoc,
+} from "@/utils/participantProfile";
 import { getAuth } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore } from "@react-native-firebase/firestore";
 import { router, useLocalSearchParams } from "expo-router";
@@ -133,6 +144,7 @@ const EventDetailScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
 
   const [event, setEvent] = useState<Event | null>(null);
+  const { bannerUrl } = useEventBanner(event);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hostData, setHostData] = useState<HostData | null>(null);
@@ -146,9 +158,16 @@ const EventDetailScreen: React.FC = () => {
   const isLiked = useIsEventLiked(event?.id || "");
   const joinEvent = useJoinEvent();
   const leaveEvent = useLeaveEvent();
+  const removeParticipantFromEvent = useRemoveEventParticipant();
   const isJoiningOrLeaving = useIsJoiningOrLeavingEvent();
   const [isTogglingLike, setIsTogglingLike] = useState(false);
   const [isRespondingInvite, setIsRespondingInvite] = useState(false);
+  const [isInviteModalVisible, setIsInviteModalVisible] = useState(false);
+  const [isAttendeesModalVisible, setIsAttendeesModalVisible] = useState(false);
+  const [attendeeFriends, setAttendeeFriends] = useState<Friend[]>([]);
+  const [removingAttendeeId, setRemovingAttendeeId] = useState<string | null>(
+    null
+  );
 
   const scrollY = useSharedValue(0);
   const scrollHandler = useAnimatedScrollHandler((e) => {
@@ -240,6 +259,7 @@ const EventDetailScreen: React.FC = () => {
   const isParticipant = Boolean(
     authUid && event?.participants?.includes(authUid)
   );
+  const canLikePastEvent = isPast && isParticipant;
   const isPublic =
     String(event?.visibility ?? "").toLowerCase() === "public";
   const participantCount = event?.participants?.length ?? 0;
@@ -248,6 +268,40 @@ const EventDetailScreen: React.FC = () => {
     maxParticipants > 0 && participantCount >= maxParticipants;
   const isFacilityViewer = currentUser?.isFacility || false;
   const isParticipationBarHidden = isFacilityViewer || isPlatformAdmin;
+  // Facility hosts don't get join/leave UI, but they still need host actions
+  // (Edit) for events they created.
+  const showFacilityHostActions = isFacilityViewer && isHost;
+
+  const canInvite = useMemo(() => {
+    if (!event || isPast) return false;
+    if (isPlatformAdmin || isFacilityViewer) return false;
+    return isHost || (isPublic && isParticipant);
+  }, [
+    event,
+    isPast,
+    isPlatformAdmin,
+    isFacilityViewer,
+    isHost,
+    isPublic,
+    isParticipant,
+  ]);
+
+  const canEdit = useMemo(() => {
+    if (!event || !isHost || isPast) return false;
+    return (
+      new Date(event.startsAt).getTime() - Date.now() > EVENT_EDIT_WINDOW_MS
+    );
+  }, [event, isHost, isPast]);
+
+  const openInviteModal = useCallback(() => {
+    setIsInviteModalVisible(true);
+  }, []);
+
+  const handleInvitesSent = useCallback(async () => {
+    if (!event) return;
+    const fresh = await getEventById(event.id);
+    if (fresh) setEvent(fresh);
+  }, [event]);
 
   const hasPendingInvite = Boolean(
     authUid &&
@@ -274,7 +328,7 @@ const EventDetailScreen: React.FC = () => {
         : "upcoming-invite-expired";
     }
     if (isPast) {
-      return "past";
+      return "past-owner";
     }
     if (!isPublic) return "upcoming-private";
     if (isFull) return "upcoming-full";
@@ -313,6 +367,61 @@ const EventDetailScreen: React.FC = () => {
       Alert.alert("Leave event", msg);
     }
   }, [event, leaveEvent]);
+
+  const handleRemoveAttendee = useCallback(
+    async (participantId: string) => {
+      if (!event) return;
+      setRemovingAttendeeId(participantId);
+      try {
+        await removeParticipantFromEvent(event.id, participantId);
+        const fresh = await getEventById(event.id);
+        if (fresh) setEvent(fresh);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : "Could not remove attendee";
+        Alert.alert("Remove attendee", msg);
+      } finally {
+        setRemovingAttendeeId(null);
+      }
+    },
+    [event, removeParticipantFromEvent]
+  );
+
+  const openAttendeesModal = useCallback(() => {
+    setIsAttendeesModalVisible(true);
+  }, []);
+
+  useEffect(() => {
+    if (!event?.participants?.length) {
+      setAttendeeFriends([]);
+      return;
+    }
+    let cancelled = false;
+    const ids = event.participants;
+    void (async () => {
+      const db = getFirestore();
+      const list: Friend[] = await Promise.all(
+        ids.map(async (uid) => {
+          try {
+            const snap = await getDoc(doc(db, "users", uid));
+            if (snap.exists()) {
+              return friendLikeFromUserDoc(
+                uid,
+                (snap.data() || {}) as Record<string, unknown>
+              );
+            }
+            return fallbackParticipantFriend(uid);
+          } catch {
+            return fallbackParticipantFriend(uid);
+          }
+        })
+      );
+      if (!cancelled) setAttendeeFriends(list);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [event?.id, event?.participants]);
 
   const handleAcceptInvite = useCallback(async () => {
     if (!event) return;
@@ -365,6 +474,20 @@ const EventDetailScreen: React.FC = () => {
     else if (isPlatformAdmin) router.replace("/(app)/(admin)/(events)");
     else router.replace("/(app)/(tabs)/(home)");
   }, [isPlatformAdmin]);
+
+  const attendees: AttendeeAvatar[] = useMemo(() => {
+    if (!event) return [];
+    const ids = event.participants || [];
+    return ids.slice(0, 6).map((participantId, idx) => {
+      const f = attendeeFriends.find((a) => a.id === participantId);
+      return {
+        id: participantId,
+        initials:
+          f?.initials ?? participantId.substring(0, 2).toUpperCase(),
+        color: ATTENDEE_COLORS[idx % ATTENDEE_COLORS.length],
+      };
+    });
+  }, [event, attendeeFriends]);
 
   if (isLoading) {
     return (
@@ -450,14 +573,6 @@ const EventDetailScreen: React.FC = () => {
 
   const likeCount = event.likedBy?.length ?? 0;
 
-  const attendees: AttendeeAvatar[] = (event.participants || [])
-    .slice(0, 6)
-    .map((participantId, idx) => ({
-      id: participantId,
-      initials: participantId.substring(0, 2).toUpperCase(),
-      color: ATTENDEE_COLORS[idx % ATTENDEE_COLORS.length],
-    }));
-
   return (
     <View style={{ flex: 1, backgroundColor: "#EBEFF2" }}>
       <StatusBar barStyle="light-content" />
@@ -471,7 +586,17 @@ const EventDetailScreen: React.FC = () => {
         topInset={insets.top}
         collapsedHeight={collapsedHeaderHeight}
         onBack={handleBack}
-        shareMessage={`${event.name} · Runbout`}
+        bannerUrl={bannerUrl}
+        shareMessage={formatEventShareMessage({
+          name: event.name,
+          type: category,
+          hostName,
+          startsAt,
+          endsAt,
+          venue,
+          address,
+          coordinates: event.location.coordinates,
+        })}
       />
 
       <Animated.ScrollView
@@ -503,12 +628,19 @@ const EventDetailScreen: React.FC = () => {
 
         <EventAboutCard description={event.description} />
 
-        {(event.participants && event.participants.length > 0) || !isPast ? (
+        {(event.participants && event.participants.length > 0) ||
+        !isPast ||
+        canInvite ? (
           <EventAttendeesCard
             total={participantCount}
             capacity={maxParticipants}
             attendees={attendees}
             isPast={isPast}
+            onSeeAllPress={
+              participantCount > 0 ? openAttendeesModal : undefined
+            }
+            showInviteCta={canInvite}
+            onInvitePress={openInviteModal}
           />
         ) : null}
 
@@ -521,7 +653,7 @@ const EventDetailScreen: React.FC = () => {
           hideFollowCta={isPlatformAdmin}
         />
 
-        {isPast && !isHost && !isParticipationBarHidden && (
+        {canLikePastEvent && !isHost && !isParticipationBarHidden && (
           <View
             style={{
               borderRadius: 16,
@@ -551,8 +683,11 @@ const EventDetailScreen: React.FC = () => {
                 lineHeight: 17,
               }}
             >
-              Tap the heart below to save it. You&apos;ll be notified when{" "}
-              {hostName.split(" ")[0]} hosts similar events.
+              {hostData?.isFacility
+                ? "Tap the facility icon below to save it. "
+                : "Tap the heart below to save it. "}
+              You&apos;ll be notified when {hostName.split(" ")[0]} hosts
+              similar events.
             </Text>
           </View>
         )}
@@ -572,22 +707,75 @@ const EventDetailScreen: React.FC = () => {
         top={HERO_EXPANDED_HEIGHT - 32}
       />
 
-      {!isParticipationBarHidden && (
+      {(!isParticipationBarHidden || showFacilityHostActions) && (
         <EventActionBar
           state={actionState}
           liked={isLiked}
           likeCount={likeCount}
+          likeUsesFacilityIcon={Boolean(hostData?.isFacility)}
           isTogglingLike={isTogglingLike}
           isTogglingJoin={isJoiningOrLeaving}
           isTogglingInvite={isRespondingInvite}
           onJoin={handleJoin}
           onLeave={handleLeave}
-          onLike={handleLike}
+          onLike={canLikePastEvent ? handleLike : undefined}
           onAcceptInvite={handleAcceptInvite}
           onDeclineInvite={handleDeclineInvite}
+          onInviteFriends={canInvite ? openInviteModal : undefined}
+          onEdit={
+            canEdit
+              ? () =>
+                  router.push({
+                    pathname: "/(app)/editEvent/[id]",
+                    params: { id: event.id },
+                  })
+              : undefined
+          }
           bottomInset={insets.bottom}
         />
       )}
+
+      {event && canInvite && (
+        <InviteFriendsModal
+          visible={isInviteModalVisible}
+          eventId={event.id}
+          eventName={event.name}
+          alreadyInvited={[
+            event.createdByUserId,
+            ...(event.participants || []),
+            ...(event.pendingInviteUserIds || []),
+          ]}
+          onClose={() => setIsInviteModalVisible(false)}
+          onInvitesSent={handleInvitesSent}
+        />
+      )}
+
+      <FriendsListModal
+        visible={isAttendeesModalVisible}
+        onClose={() => setIsAttendeesModalVisible(false)}
+        friends={attendeeFriends}
+        removingFriendId={removingAttendeeId}
+        onConfirmRemoveFriend={
+          isHost && !isPast ? handleRemoveAttendee : undefined
+        }
+        title={isPast ? "Who showed up" : "Who's going"}
+        countLabel={`${participantCount} attendee${
+          participantCount === 1 ? "" : "s"
+        }`}
+        searchPlaceholder="Search attendees"
+        emptyTitle="No attendees yet"
+        emptySubtitle="People who join will appear here."
+        noMatchMessage={(q) => `No attendees match "${q}"`}
+        closeAccessibilityLabel="Close attendee list"
+        removeAlertTitle={(f) => `Remove ${f.displayName}?`}
+        removeAlertMessage="They will be removed from this event's attendee list."
+        removeAccessibilityLabel={(f) =>
+          `Remove ${f.displayName} from this event`
+        }
+        rowTestIdPrefix="attendee-row"
+        removeButtonTestIdPrefix="remove-attendee"
+        modalTestId="event-attendees-list-modal"
+      />
     </View>
   );
 };

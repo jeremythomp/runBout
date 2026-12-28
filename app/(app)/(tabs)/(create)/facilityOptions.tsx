@@ -1,20 +1,22 @@
-import { Facility, findClosestFacility } from "@/services/FacilityService";
+import { Facility, findClosestFacility, getFacilityById } from "@/services/FacilityService";
 import { CreateEventFormData } from "@/schemas/event";
+import { resolveFieldTypes } from "@/utils/facilityFieldTypes";
 import { Ionicons } from "@expo/vector-icons";
 import { getAuth } from "@react-native-firebase/auth";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
+  FlatList,
+  Modal,
   Platform,
-  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 interface FacilityOptionsState {
@@ -34,16 +36,35 @@ const FacilityOptions = () => {
     equipmentQuantities: {},
     otherNotes: "",
   });
+  const [isFieldTypeModalVisible, setIsFieldTypeModalVisible] = useState(false);
 
-  let data: CreateEventFormData | null = null;
-  try {
-    data = eventData ? JSON.parse(eventData as string) : null;
-  } catch {
-    // Malformed route params - go back to start of create flow
-    router.replace("/(app)/(tabs)/(create)");
-  }
+  const routeEventData = useMemo(() => {
+    if (!eventData) {
+      return { ok: true as const, data: null as CreateEventFormData | null };
+    }
+    try {
+      return {
+        ok: true as const,
+        data: JSON.parse(eventData as string) as CreateEventFormData,
+      };
+    } catch {
+      return { ok: false as const, data: null as CreateEventFormData | null };
+    }
+  }, [eventData]);
+
+  const data = routeEventData.ok ? routeEventData.data : null;
 
   useEffect(() => {
+    if (!routeEventData.ok) {
+      router.replace("/(app)/(tabs)/(create)");
+    }
+  }, [routeEventData.ok]);
+
+  useEffect(() => {
+    if (!routeEventData.ok) {
+      return;
+    }
+
     const loadFacility = async () => {
       if (!data?.location) {
         router.replace({
@@ -54,8 +75,13 @@ const FacilityOptions = () => {
       }
 
       try {
+        // Prefer the explicitly-selected facilityId; fall back to proximity
         const [latitude, longitude] = data.location.coordinates;
-        const closestFacility = await findClosestFacility(latitude, longitude);
+        const resolvedFacility = data.facilityId
+          ? await getFacilityById(data.facilityId)
+          : await findClosestFacility(latitude, longitude);
+
+        const closestFacility = resolvedFacility;
 
         if (!closestFacility) {
           router.replace({
@@ -88,18 +114,11 @@ const FacilityOptions = () => {
           equipmentQuantities: initialQuantities,
         }));
 
-        if (
-          closestFacility.facilityFeatures &&
-          closestFacility.facilityFeatures.length > 0
-        ) {
+        const resolvedFieldTypes = resolveFieldTypes(closestFacility);
+        if (resolvedFieldTypes.length > 0) {
           setOptions((prev) => ({
             ...prev,
-            selectedFieldType: closestFacility.facilityFeatures![0].name,
-          }));
-        } else {
-          setOptions((prev) => ({
-            ...prev,
-            selectedFieldType: closestFacility.facilityType,
+            selectedFieldType: resolvedFieldTypes[0].name,
           }));
         }
       } catch (error: any) {
@@ -115,8 +134,8 @@ const FacilityOptions = () => {
       }
     };
 
-    loadFacility();
-  }, []);
+    void loadFacility();
+  }, [routeEventData.ok, data, eventData]);
 
   const handleAmenityToggle = (amenityName: string) => {
     setOptions((prev) => {
@@ -128,6 +147,11 @@ const FacilityOptions = () => {
       }
       return { ...prev, selectedAmenities: newSet };
     });
+  };
+
+  const handleFieldTypeSelect = (fieldTypeName: string) => {
+    setOptions((prev) => ({ ...prev, selectedFieldType: fieldTypeName }));
+    setIsFieldTypeModalVisible(false);
   };
 
   const handleEquipmentQuantityChange = (
@@ -189,21 +213,20 @@ const FacilityOptions = () => {
     return null;
   }
 
-  const facilityFeatures = facility.facilityFeatures || [];
+  const fieldTypes = resolveFieldTypes(facility);
   const amenities = facility.amenities || [];
   const equipment = facility.equipment || [];
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#EBEFF2" }}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
-      >
-        <ScrollView
+        <KeyboardAwareScrollView
           style={{ flex: 1 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          enableOnAndroid
+          extraScrollHeight={Platform.OS === "ios" ? 110 : 90}
+          enableResetScrollToCoords={false}
         >
           {/* ── Header ── */}
           <View
@@ -294,8 +317,10 @@ const FacilityOptions = () => {
           <View style={{ paddingHorizontal: 46, paddingTop: 16, paddingBottom: 20 }}>
 
             {/* Field Type */}
-            {facilityFeatures.length > 0 && (
-              <View
+            {fieldTypes.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setIsFieldTypeModalVisible(true)}
+                activeOpacity={0.7}
                 style={{
                   backgroundColor: "#FFFFFF",
                   borderRadius: 10,
@@ -318,14 +343,18 @@ const FacilityOptions = () => {
                       fontWeight: "400",
                       color: "#969696",
                       fontFamily: "Inter",
+                      flexShrink: 0,
+                      marginRight: 8,
                     }}
                   >
                     Field Type
                   </Text>
                   <View
                     style={{
+                      flex: 1,
                       flexDirection: "row",
                       alignItems: "center",
+                      justifyContent: "flex-end",
                     }}
                   >
                     <Text
@@ -335,16 +364,20 @@ const FacilityOptions = () => {
                         color: "#000000",
                         fontFamily: "Inter",
                         marginRight: 6,
+                        flex: 1,
+                        textAlign: "right",
                       }}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
                     >
                       {options.selectedFieldType ||
-                        facilityFeatures[0]?.name ||
+                        fieldTypes[0]?.name ||
                         "Select field type"}
                     </Text>
                     <Ionicons name="chevron-down" size={14} color="#626670" />
                   </View>
                 </View>
-              </View>
+              </TouchableOpacity>
             )}
 
             {/* ── Amenities ── */}
@@ -673,8 +706,98 @@ const FacilityOptions = () => {
               </Text>
             </TouchableOpacity>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
+
+      <Modal
+        visible={isFieldTypeModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsFieldTypeModalVisible(false)}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setIsFieldTypeModalVisible(false)}
+          style={{
+            flex: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: "rgba(0,0,0,0.5)",
+          }}
+        >
+          <View
+            style={{
+              width: 320,
+              maxHeight: 384,
+              borderRadius: 12,
+              backgroundColor: "#FFFFFF",
+              overflow: "hidden",
+            }}
+          >
+            <View
+              style={{
+                borderBottomWidth: 1,
+                borderBottomColor: "#E5E7EB",
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 18,
+                  fontWeight: "600",
+                  color: "#969696",
+                  fontFamily: "Inter",
+                }}
+              >
+                Select Field Type
+              </Text>
+            </View>
+            <FlatList
+              data={fieldTypes}
+              keyExtractor={(item) => item.name}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => {
+                const isSelected = item.name === options.selectedFieldType;
+                return (
+                  <TouchableOpacity
+                    onPress={() => handleFieldTypeSelect(item.name)}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingHorizontal: 16,
+                      paddingVertical: 12,
+                      borderBottomWidth: 1,
+                      borderBottomColor: "#F3F4F6",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 14,
+                        fontWeight: "400",
+                        color: "#969696",
+                        fontFamily: "Inter",
+                        flex: 1,
+                        marginRight: 8,
+                      }}
+                    >
+                      {item.name}
+                    </Text>
+                    {isSelected ? (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={20}
+                        color="#00B0FF"
+                      />
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              }}
+            />
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 };

@@ -4,9 +4,9 @@ import { Facility } from '@/services/FacilityService';
 import { getSportMarkerIcon, SPORTS_MARKER_ICONS } from '@/utils/icons';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useCallback, useRef, useState } from 'react';
-import { Dimensions, FlatList, ListRenderItem, StyleSheet, View, ViewabilityConfig, ViewToken } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Dimensions, FlatList, ListRenderItem, Platform, StyleSheet, View, ViewabilityConfig, ViewToken } from 'react-native';
+import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import EventCardMain from './EventCardMain';
 import SportsFilterOverlay from './SportsFilterOverlay';
 
@@ -135,6 +135,19 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
   const [selectedEventId, setSelectedEventId] = useState<string | undefined>();
 
   const [selectedFacilityId, setSelectedFacilityId] = useState<string | undefined>();
+
+  /** Google Maps on Android needs this true briefly so custom Marker views (building icon) rasterize. */
+  const [androidFacilityTracksView, setAndroidFacilityTracksView] = useState(
+    () => Platform.OS === 'android'
+  );
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    if (!isFacilitiesTab || facilities.length === 0) return;
+    setAndroidFacilityTracksView(true);
+    const id = setTimeout(() => setAndroidFacilityTracksView(false), 2500);
+    return () => clearTimeout(id);
+  }, [isFacilitiesTab, facilities, selectedFacilityId]);
 
   const mapRef = useRef<MapView>(null);
   const eventFlatListRef = useRef<FlatList>(null);
@@ -299,6 +312,10 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
       <MapView
         ref={mapRef}
         style={styles.map}
+        // Android: require Google basemap (tiles) — needs valid Maps SDK key + SHA-1 in Google Cloud.
+        // iOS: omit provider to use Apple MapKit (default).
+        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+        mapType="standard"
         initialRegion={initialRegion}
         showsUserLocation={true}
         showsMyLocationButton={true}
@@ -344,8 +361,11 @@ const MapViewComponent: React.FC<MapComponentProps> = ({
                 longitude: facility.location.longitude,
               }}
               onPress={() => handleFacilityMarkerPress(facility)}
-              tracksViewChanges={false}
+              tracksViewChanges={
+                Platform.OS === 'android' ? androidFacilityTracksView : false
+              }
               anchor={{ x: 0.5, y: 1 }}
+              opacity={isSelected ? 0.7 : 1}
             >
               <FacilityMapMarker isSelected={isSelected} />
             </Marker>

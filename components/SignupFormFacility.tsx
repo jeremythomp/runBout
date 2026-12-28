@@ -5,28 +5,12 @@ import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, getAuth } from "@react-native-firebase/auth";
 import { doc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
+import { getSignUpMessage } from "@/utils/firebaseAuthMessages";
 import { FirebaseError } from "firebase/app";
 import React, { useState } from 'react';
 import { Controller, useForm } from "react-hook-form";
 import { Alert, Image, Keyboard, Text, TouchableOpacity, View } from 'react-native';
 import { TextInput } from 'react-native-gesture-handler';
-
-const mapFirebaseAuthError = (code?: string): string => {
-  switch (code) {
-    case 'auth/email-already-in-use':
-      return 'An account with this email already exists.';
-    case 'auth/invalid-email':
-      return 'Please enter a valid email address.';
-    case 'auth/weak-password':
-      return 'Password is too weak. Please choose a stronger password.';
-    case 'auth/network-request-failed':
-      return 'Network error. Please check your connection and try again.';
-    case 'auth/too-many-requests':
-      return 'Too many attempts. Please try again later.';
-    default:
-      return 'Registration failed. Please try again.';
-  }
-};
 
 interface SignupFormFacilityProps {
   onSubmit?: (data: FacilitySignupFormData) => void;
@@ -96,6 +80,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
         accountType: 'facility',
         onboardingCompleted: false,
         isFacility: true,
+        facilityStatus: 'pending',
         notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
@@ -108,7 +93,7 @@ const SignupFormFacility: React.FC<SignupFormFacilityProps> = ({ onSubmit }) => 
     } catch (error: any) {
       const err = error as FirebaseError;
       setLoading(false);
-      Alert.alert("Registration Failed", mapFirebaseAuthError(err.code));
+      Alert.alert("Registration Failed", getSignUpMessage(err.code));
       console.error("Facility signup error:", error);
     }
   };

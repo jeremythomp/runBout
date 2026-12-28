@@ -3,6 +3,7 @@ import {
   AdInput,
   AdminEvent,
   AdminFacility,
+  AdminUser,
   PlatformStats,
   approveFacility,
   createAd,
@@ -10,8 +11,13 @@ import {
   getAllAds,
   getAllFacilitiesByStatus,
   getAllPlatformEvents,
+  getAllUsersForAdmin,
   getPlatformStats,
   rejectFacility,
+  setAdminUserFacilityStatus,
+  setUserDeactivated,
+  setUserPlatformAdmin,
+  setUserSuspended,
   updateAd,
 } from "@/services/AdminService";
 import { create } from "zustand";
@@ -21,16 +27,19 @@ interface AdminState {
   ads: Ad[];
   facilities: AdminFacility[];
   events: AdminEvent[];
+  users: AdminUser[];
 
   isLoadingStats: boolean;
   isLoadingAds: boolean;
   isLoadingFacilities: boolean;
   isLoadingEvents: boolean;
+  isLoadingUsers: boolean;
 
   statsError: string | null;
   adsError: string | null;
   facilitiesError: string | null;
   eventsError: string | null;
+  usersError: string | null;
 }
 
 interface AdminActions {
@@ -47,6 +56,13 @@ interface AdminActions {
 
   loadEvents: () => Promise<void>;
 
+  loadUsers: () => Promise<void>;
+  suspendUser: (id: string, suspended: boolean) => Promise<void>;
+  setUserAdmin: (id: string, isPlatformAdmin: boolean) => Promise<void>;
+  setUserFacilityStatus: (id: string, status: "pending" | "approved" | "rejected") => Promise<void>;
+  deactivateUser: (id: string) => Promise<void>;
+  reactivateUser: (id: string) => Promise<void>;
+
   reset: () => void;
 }
 
@@ -57,14 +73,17 @@ const initialState: AdminState = {
   ads: [],
   facilities: [],
   events: [],
+  users: [],
   isLoadingStats: false,
   isLoadingAds: false,
   isLoadingFacilities: false,
   isLoadingEvents: false,
+  isLoadingUsers: false,
   statsError: null,
   adsError: null,
   facilitiesError: null,
   eventsError: null,
+  usersError: null,
 };
 
 export const useAdminStore = create<AdminStore>((set, get) => ({
@@ -139,6 +158,55 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
     } catch (e: any) {
       set({ eventsError: e.message ?? "Failed to load events", isLoadingEvents: false });
     }
+  },
+
+  // -- Users --
+  loadUsers: async () => {
+    set({ isLoadingUsers: true, usersError: null });
+    try {
+      const users = await getAllUsersForAdmin();
+      set({ users, isLoadingUsers: false });
+    } catch (e: any) {
+      set({ usersError: e.message ?? "Failed to load users", isLoadingUsers: false });
+    }
+  },
+
+  suspendUser: async (id, suspended) => {
+    await setUserSuspended(id, suspended);
+    set((s) => ({
+      users: s.users.map((u) => u.id === id ? { ...u, suspended } : u),
+    }));
+  },
+
+  setUserAdmin: async (id, isPlatformAdmin) => {
+    await setUserPlatformAdmin(id, isPlatformAdmin);
+    set((s) => ({
+      users: s.users.map((u) => u.id === id ? { ...u, isPlatformAdmin } : u),
+    }));
+  },
+
+  setUserFacilityStatus: async (id, status) => {
+    await setAdminUserFacilityStatus(id, status);
+    set((s) => ({
+      users: s.users.map((u) =>
+        u.id === id ? { ...u, facilityStatus: status } : u
+      ),
+    }));
+    get().loadStats();
+  },
+
+  deactivateUser: async (id) => {
+    await setUserDeactivated(id, true);
+    set((s) => ({
+      users: s.users.map((u) => u.id === id ? { ...u, deactivated: true } : u),
+    }));
+  },
+
+  reactivateUser: async (id) => {
+    await setUserDeactivated(id, false);
+    set((s) => ({
+      users: s.users.map((u) => u.id === id ? { ...u, deactivated: false } : u),
+    }));
   },
 
   reset: () => set(initialState),

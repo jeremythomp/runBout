@@ -46,6 +46,12 @@ export interface FacilityFeature {
   quantity: number;
 }
 
+// Facility Field Type (bookable playing spaces, e.g. "Basketball court")
+export interface FieldType {
+  name: string;
+  quantity: number;
+}
+
 // Facility Admin
 export interface FacilityAdmin {
   firstName: string;
@@ -110,6 +116,11 @@ export const facilityFeatureSchema = z.object({
   quantity: z.number().min(0, "Quantity must be 0 or greater"),
 });
 
+export const fieldTypeSchema = z.object({
+  name: z.string().min(1, "Field type name is required"),
+  quantity: z.number().min(0, "Quantity must be 0 or greater"),
+});
+
 export const facilityAdminSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
@@ -123,5 +134,6 @@ export type OpeningHoursFormData = z.infer<typeof openingHoursSchema>;
 export type EquipmentRentalFormData = z.infer<typeof equipmentRentalSchema>;
 export type AmenityFormData = z.infer<typeof amenitySchema>;
 export type FacilityFeatureFormData = z.infer<typeof facilityFeatureSchema>;
+export type FieldTypeFormData = z.infer<typeof fieldTypeSchema>;
 export type FacilityAdminFormData = z.infer<typeof facilityAdminSchema>;
 

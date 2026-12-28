@@ -6,6 +6,10 @@ import TermsAndConditionsModal from "@/components/TermsAndConditionsModal";
 import { LoginFormData, loginSchema } from "@/schemas/auth";
 import { getSocialIcon, getUiIcon } from "@/utils/icons";
 import { DEFAULT_NOTIFICATION_PREFERENCES } from "@/utils/notificationPreferences";
+import {
+  getEmailSignInMessage,
+  getGoogleSignInMessage,
+} from "@/utils/firebaseAuthMessages";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getAuth, GoogleAuthProvider, signInWithCredential, signInWithEmailAndPassword } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
@@ -65,53 +69,25 @@ const Page = () => {
     setShowPassword(!showPassword);
   };
 
-  // Helper function to format error messages to be more human-readable
-  const formatErrorMessage = (error: any): string => {
-    // If error is a string, try to clean it up
-    if (typeof error === 'string') {
-      // Remove technical error codes like [auth/internal-error]
-      return error.replace(/\[auth\/[^\]]+\]\s*/g, '').trim();
-    }
-    
-    // If error has a message, clean it up
-    if (error?.message) {
-      return error.message.replace(/\[auth\/[^\]]+\]\s*/g, '').trim();
-    }
-    
-    return 'An unexpected error occurred. Please try again.';
-  };
+  /** User cancelled Google sign-in; do not show an error. */
+  const isCancellationError = (error: { code?: string; message?: string } | null | undefined): boolean => {
+    if (!error) return false;
 
-  // Helper function to check if error is a user cancellation
-  const isCancellationError = (error: any): boolean => {
-    if (!error) return true;
-    
-    // Check for known cancellation codes
-    const cancellationCodes = [
-      'sign_in_cancelled',
-      'sign_in_required',
-      '10', // Numeric code for cancellation
-    ];
-    
-    if (error.code && cancellationCodes.includes(error.code.toString())) {
+    const code = error.code != null ? String(error.code) : "";
+    if (
+      code === "sign_in_cancelled" ||
+      code === "sign_in_canceled" ||
+      code === "sign_in_required" ||
+      code === "12501" ||
+      code === "10"
+    ) {
       return true;
     }
-    
-    // Check if error message indicates cancellation
-    const errorMessage = error.message?.toLowerCase() || '';
-    if (errorMessage.includes('cancelled') || errorMessage.includes('canceled')) {
+
+    const errorMessage = (error.message ?? "").toLowerCase();
+    if (errorMessage.includes("cancelled") || errorMessage.includes("canceled")) {
       return true;
     }
-    
-    // For auth/internal-error, check if it might be a cancellation
-    // This is a heuristic - if the message is very generic, it might be cancellation
-    if (error.code === 'auth/internal-error') {
-      const message = error.message?.toLowerCase() || '';
-      // If it's just the generic "internal error" message, it might be cancellation
-      if (message.includes('internal error') && message.length < 50) {
-        return true;
-      }
-    }
-    
     return false;
   };
 
@@ -122,51 +98,13 @@ const Page = () => {
     
     try {
       const auth = getAuth();
-      const userCredential = await signInWithEmailAndPassword(
-        auth,
-        data.email,
-        data.password
-      );
-      
-      // Navigation will be handled by the auth state listener in _layout.tsx
-      // No need to manually navigate here
-      
-    } catch (error: any) {
+      await signInWithEmailAndPassword(auth, data.email, data.password);
+    } catch (error: unknown) {
       console.error("Login error:", error);
-      
-      let errorMessage = "An error occurred during login. Please try again.";
-      
-      if (error?.code) {
-        switch (error.code) {
-          case 'auth/user-not-found':
-            errorMessage = "No account found with this email address.";
-            break;
-          case 'auth/wrong-password':
-            errorMessage = "Incorrect password. Please try again.";
-            break;
-          case 'auth/invalid-email':
-            errorMessage = "Please enter a valid email address.";
-            break;
-          case 'auth/user-disabled':
-            errorMessage = "This account has been disabled.";
-            break;
-          case 'auth/too-many-requests':
-            errorMessage = "Too many failed login attempts. Please try again later.";
-            break;
-          case 'auth/network-request-failed':
-            errorMessage = "Network error. Please check your connection and try again.";
-            break;
-          case 'auth/internal-error':
-            errorMessage = "An internal error occurred. Please try again.";
-            break;
-          default:
-            errorMessage = formatErrorMessage(error);
-        }
-      } else {
-        errorMessage = formatErrorMessage(error);
-      }
-      
-      setLoginError(errorMessage);
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: string }).code)
+        : undefined;
+      setLoginError(getEmailSignInMessage(code));
     }
   };
 
@@ -244,41 +182,21 @@ const Page = () => {
         setGoogleError('Signed in successfully but failed to save user data.');
       }
       
-    } catch (error: any) {
-      // Handle user cancellation gracefully (don't show error or log if user cancels)
-      if (isCancellationError(error)) {
-        // User cancelled sign-in, silently return without showing error
+    } catch (error: unknown) {
+      if (isCancellationError(
+        error && typeof error === "object" && "code" in error
+          ? (error as { code?: string; message?: string })
+          : { message: String(error) }
+      )) {
         setGoogleLoading(false);
         return;
       }
-      
-      // Only log non-cancellation errors
-      console.error('Google Sign-In Error:', error);
-      
-      let errorMessage = 'Google sign-in failed. Please try again.';
-      
-      if (error?.code) {
-        switch (error.code) {
-          case 'auth/account-exists-with-different-credential':
-            errorMessage = 'An account exists with this email using a different sign-in method.';
-            break;
-          case 'auth/network-request-failed':
-            errorMessage = 'Network error. Please check your connection and try again.';
-            break;
-          case 'auth/user-disabled':
-            errorMessage = 'This account has been disabled.';
-            break;
-          case 'auth/internal-error':
-            errorMessage = 'An error occurred during sign-in. Please try again.';
-            break;
-          default:
-            errorMessage = formatErrorMessage(error);
-        }
-      } else {
-        errorMessage = formatErrorMessage(error);
-      }
-      
-      setGoogleError(errorMessage);
+
+      console.error("Google Sign-In Error:", error);
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: string }).code)
+        : undefined;
+      setGoogleError(getGoogleSignInMessage(code));
     } finally {
       setGoogleLoading(false);
     }

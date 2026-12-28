@@ -10,6 +10,7 @@ import UpcomingEventsSection from "@/components/facilityDetail/UpcomingEventsSec
 import { Event, getFacilityEvents } from "@/services/EventService";
 import { Facility, getFacilityById } from "@/services/FacilityService";
 import { isOpenAt, todayKey } from "@/utils/openingHours";
+import { formatFacilityShareMessage } from "@/utils/facilityShare";
 import { router, useLocalSearchParams } from "expo-router";
 import React, {
   useCallback,
@@ -209,7 +210,15 @@ const FacilityDetailScreen: React.FC = () => {
         onBack={handleBack}
         address={facility.address}
         coordinates={coordinates}
-        shareMessage={`${facility.facilityName} — on Runbout`}
+        shareMessage={formatFacilityShareMessage({
+          name: facility.facilityName,
+          facilityType: facility.facilityType,
+          description: facility.description,
+          address: facility.address || facility.location.address,
+          coordinates,
+          phone: facility.phone,
+          openingHours: facility.openingHours,
+        })}
       />
 
       <Animated.ScrollView

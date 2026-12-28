@@ -74,6 +74,36 @@ describe('EventCardMain', () => {
     });
   });
 
+  describe('past event likes', () => {
+    it('shows the like control when the current user attended', () => {
+      render(
+        <EventCardMain
+          event={makeEvent({
+            startsAt: new Date('2025-06-15T14:00:00.000Z'),
+            participants: ['test-uid', 'user-2'],
+          })}
+          size="long"
+        />
+      );
+
+      expect(screen.getByLabelText('Like event')).toBeTruthy();
+    });
+
+    it('hides the like control when the current user did not attend', () => {
+      render(
+        <EventCardMain
+          event={makeEvent({
+            startsAt: new Date('2025-06-15T14:00:00.000Z'),
+            participants: ['user-2', 'user-3'],
+          })}
+          size="long"
+        />
+      );
+
+      expect(screen.queryByLabelText('Like event')).toBeNull();
+    });
+  });
+
   describe('size variants', () => {
     it('renders without crashing in small size', () => {
       render(<EventCardMain event={makeEvent()} size="small" />);

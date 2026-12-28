@@ -1,5 +1,5 @@
-import { CreateEventFormData } from '@/schemas/event';
-import { Event, EventService, getEventById, getPublicEvents, getUserEvents, getUserJoinedEvents, joinEvent as joinEventService, leaveEvent as leaveEventService, toggleEventLike as toggleEventLikeService } from '@/services/EventService';
+import { CreateEventFormData, EditEventPayload } from '@/schemas/event';
+import { Event, EventService, getEventById, getPublicEvents, getUserEvents, getUserJoinedEvents, joinEvent as joinEventService, leaveEvent as leaveEventService, removeEventParticipant as removeEventParticipantService, toggleEventLike as toggleEventLikeService, updateEvent as updateEventService } from '@/services/EventService';
 import { getAuth } from '@react-native-firebase/auth';
 import { create } from 'zustand';
 
@@ -17,6 +17,7 @@ interface EventState {
   isLoadingCommunityEvents: boolean;
   isCreatingEvent: boolean;
   isJoiningOrLeavingEvent: boolean;
+  isUpdatingEvent: boolean;
   
   // Error states
   userCreatedEventsError: string | null;
@@ -24,6 +25,7 @@ interface EventState {
   communityEventsError: string | null;
   createEventError: string | null;
   joinLeaveError: string | null;
+  updateEventError: string | null;
   
   // Last fetch timestamps for caching
   lastUserCreatedEventsFetch: Date | null;
@@ -65,7 +67,12 @@ interface EventActions {
 
   joinEvent: (eventId: string) => Promise<void>;
   leaveEvent: (eventId: string) => Promise<void>;
+  /** Host-only: remove another participant from an event. */
+  removeEventParticipant: (eventId: string, participantId: string) => Promise<void>;
+  /** Host-only: update event metadata (Firestore + attendee notifications). */
+  updateEvent: (eventId: string, payload: EditEventPayload) => Promise<void>;
   clearJoinLeaveError: () => void;
+  clearUpdateEventError: () => void;
   
   // Clear error states
   clearUserCreatedEventsError: () => void;
@@ -102,11 +109,13 @@ export const useEventStore = create<EventStore>((set, get) => ({
   isLoadingCommunityEvents: false,
   isCreatingEvent: false,
   isJoiningOrLeavingEvent: false,
+  isUpdatingEvent: false,
   userCreatedEventsError: null,
   userJoinedEventsError: null,
   communityEventsError: null,
   createEventError: null,
   joinLeaveError: null,
+  updateEventError: null,
   lastUserCreatedEventsFetch: null, 
   lastUserJoinedEventsFetch: null,
   lastCommunityEventsFetch: null,
@@ -267,6 +276,40 @@ export const useEventStore = create<EventStore>((set, get) => ({
     }
   },
 
+  updateEvent: async (eventId: string, payload: EditEventPayload) => {
+    set({ isUpdatingEvent: true, updateEventError: null });
+    try {
+      await updateEventService(eventId, payload);
+      const fresh = await getEventById(eventId);
+      if (fresh) {
+        set((state) => {
+          const replace = (events: Event[]): Event[] =>
+            events.map((e) => (e.id === eventId ? fresh : e));
+          return {
+            userCreatedEvents: replace(state.userCreatedEvents),
+            userJoinedEvents: replace(state.userJoinedEvents),
+            communityEvents: replace(state.communityEvents),
+            lastCreatedEvent:
+              state.lastCreatedEvent?.id === eventId
+                ? fresh
+                : state.lastCreatedEvent,
+          };
+        });
+      }
+      set({ isUpdatingEvent: false });
+    } catch (error) {
+      console.error('EventStore: Error updating event:', error);
+      const message =
+        error instanceof Error ? error.message : 'Failed to update event';
+      set({ updateEventError: message, isUpdatingEvent: false });
+      throw error;
+    }
+  },
+
+  clearUpdateEventError: () => {
+    set({ updateEventError: null });
+  },
+
   // Update event's likedBy in all event arrays (internal helper)
   updateEventLikeStatus: (eventId: string, userId: string, isLiked: boolean) => {
     const state = get();
@@ -309,6 +352,7 @@ export const useEventStore = create<EventStore>((set, get) => ({
 
   // Toggle event like (app-wide state management)
   toggleEventLike: async (eventId: string): Promise<boolean> => {
+    let previousLikeStatus: boolean | null = null;
     try {
       const auth = getAuth();
       const user = auth.currentUser;
@@ -324,6 +368,7 @@ export const useEventStore = create<EventStore>((set, get) => ({
       const event = allEvents.find(e => e.id === eventId) || state.lastCreatedEvent;
       const currentLikedBy = event?.likedBy || [];
       const currentIsLiked = currentLikedBy.includes(user.uid);
+      previousLikeStatus = currentIsLiked;
       
       // Optimistically update the UI
       state.updateEventLikeStatus(eventId, user.uid, !currentIsLiked);
@@ -343,14 +388,10 @@ export const useEventStore = create<EventStore>((set, get) => ({
       // Revert optimistic update on error
       const auth = getAuth();
       const user = auth.currentUser;
-      if (user) {
+      if (user && previousLikeStatus !== null) {
         const state = get();
-        const allEvents = [...state.userCreatedEvents, ...state.userJoinedEvents, ...state.communityEvents];
-        const event = allEvents.find(e => e.id === eventId) || state.lastCreatedEvent;
-        const currentLikedBy = event?.likedBy || [];
-        const currentIsLiked = currentLikedBy.includes(user.uid);
         // Revert to previous state
-        state.updateEventLikeStatus(eventId, user.uid, currentIsLiked);
+        state.updateEventLikeStatus(eventId, user.uid, previousLikeStatus);
       }
       
       throw error;
@@ -460,6 +501,29 @@ export const useEventStore = create<EventStore>((set, get) => ({
     }
   },
 
+  removeEventParticipant: async (eventId: string, participantId: string) => {
+    const auth = getAuth();
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error("No authenticated user found");
+    }
+    set({ isJoiningOrLeavingEvent: true, joinLeaveError: null });
+    get().updateEventParticipantsForUser(eventId, participantId, false);
+    try {
+      await removeEventParticipantService(eventId, participantId);
+      const { loadUserJoinedEvents, loadCommunityEvents } = get();
+      await Promise.all([loadUserJoinedEvents(true), loadCommunityEvents(true)]);
+    } catch (error) {
+      get().updateEventParticipantsForUser(eventId, participantId, true);
+      const message =
+        error instanceof Error ? error.message : "Could not remove attendee";
+      set({ joinLeaveError: message });
+      throw error;
+    } finally {
+      set({ isJoiningOrLeavingEvent: false });
+    }
+  },
+
   clearJoinLeaveError: () => {
     set({ joinLeaveError: null });
   },
@@ -492,10 +556,9 @@ export const useEventStore = create<EventStore>((set, get) => ({
       communityEventsError: null,
       createEventError: null,
       joinLeaveError: null,
+      updateEventError: null,
     });
   },
-
-  // Reset store to initial state
   reset: () => {
     set({
       userCreatedEvents: [],
@@ -507,11 +570,13 @@ export const useEventStore = create<EventStore>((set, get) => ({
       isLoadingCommunityEvents: false,
       isCreatingEvent: false,
       isJoiningOrLeavingEvent: false,
+      isUpdatingEvent: false,
       userCreatedEventsError: null,
       userJoinedEventsError: null,
       communityEventsError: null,
       createEventError: null,
       joinLeaveError: null,
+      updateEventError: null,
       lastUserCreatedEventsFetch: null,
       lastUserJoinedEventsFetch: null,
       lastCommunityEventsFetch: null,
@@ -549,6 +614,15 @@ export const useCreateEvent = () => useEventStore(state => state.createEvent);
 export const useToggleEventLike = () => useEventStore(state => state.toggleEventLike);
 export const useJoinEvent = () => useEventStore((state) => state.joinEvent);
 export const useLeaveEvent = () => useEventStore((state) => state.leaveEvent);
+export const useRemoveEventParticipant = () =>
+  useEventStore((state) => state.removeEventParticipant);
+export const useUpdateEvent = () => useEventStore((state) => state.updateEvent);
+export const useIsUpdatingEvent = () =>
+  useEventStore((state) => state.isUpdatingEvent);
+export const useUpdateEventError = () =>
+  useEventStore((state) => state.updateEventError);
+export const useClearUpdateEventError = () =>
+  useEventStore((state) => state.clearUpdateEventError);
 export const useIsJoiningOrLeavingEvent = () =>
   useEventStore((state) => state.isJoiningOrLeavingEvent);
 export const useJoinLeaveError = () => useEventStore((state) => state.joinLeaveError);

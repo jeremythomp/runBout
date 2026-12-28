@@ -10,8 +10,23 @@ import { useState, useCallback, useEffect } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import Button from "@/components/Button";
 import SwipeableNotificationCard from "@/components/SwipeableNotificationCard";
-import { getUserNotifications, clearAllNotifications, deleteNotification, type Notification } from "@/services/NotificationsService";
+import {
+  getUserNotifications,
+  clearAllNotifications,
+  deleteNotification,
+  markNotificationAsRead,
+  markNotificationAsUnread,
+  type Notification,
+} from "@/services/NotificationsService";
+import {
+  acceptInvite,
+  declineInvite,
+  membershipDocId,
+} from "@/services/FacilityMembershipService";
+import { useInviteStore } from "@/stores/inviteStore";
 import { useNotificationStore } from "@/stores/notificationStore";
+import { useFacilityMembershipStore } from "@/stores/facilityMembershipStore";
+import { useFocusRequests } from "@/stores/requestStore";
 import { useUserStore } from "@/stores/userStore";
 import {
   normalizeNotificationPreferences,
@@ -84,6 +99,14 @@ const getNotificationIcon = (type: Notification["type"]) => {
       return { name: "checkmark-circle-outline" as const, color: "#3ADE53", bgColor: "#3ADE53" };
     case "event_invite_declined":
       return { name: "close-circle-outline" as const, color: "#969696", bgColor: "#969696" };
+    case "facility_admin_invite":
+      return { name: "business-outline" as const, color: "#00B0FF", bgColor: "#00B0FF" };
+    case "facility_admin_accepted":
+      return { name: "checkmark-circle-outline" as const, color: "#3ADE53", bgColor: "#3ADE53" };
+    case "facility_admin_declined":
+      return { name: "close-circle-outline" as const, color: "#969696", bgColor: "#969696" };
+    case "facility_admin_removed":
+      return { name: "person-remove-outline" as const, color: "#EF4444", bgColor: "#EF4444" };
     default:
       return { name: "notifications-outline" as const, color: "#969696", bgColor: "#969696" };
   }
@@ -103,7 +126,9 @@ export default function NotificationsModal() {
   const [loading, setLoading] = useState(true);
   const [clearing, setClearing] = useState(false);
   
-  const { fetchUnreadCount, resetCount, decrementCount } = useNotificationStore();
+  const { fetchUnreadCount, resetCount, decrementCount, incrementCount } =
+    useNotificationStore();
+  const focusRequests = useFocusRequests();
 
   useFocusEffect(
     useCallback(() => {
@@ -197,11 +222,160 @@ export default function NotificationsModal() {
     router.back();
   };
 
+  const setReadState = useCallback(
+    async (notification: Notification, nextRead: boolean) => {
+      if (notification.read === nextRead) return;
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notification.id ? { ...n, read: nextRead } : n))
+      );
+      if (nextRead) decrementCount();
+      else incrementCount();
+      try {
+        await (nextRead ? markNotificationAsRead : markNotificationAsUnread)(
+          notification.id
+        );
+        if (notification.type === "event_invitation") {
+          void useInviteStore.getState().fetchUnreadInviteCount();
+        }
+      } catch (error) {
+        console.error("Error updating notification read state:", error);
+        setNotifications((prev) =>
+          prev.map((n) =>
+            n.id === notification.id ? { ...n, read: !nextRead } : n
+          )
+        );
+        if (nextRead) incrementCount();
+        else decrementCount();
+      }
+    },
+    [decrementCount, incrementCount]
+  );
+
   const handleEventNotificationPress = useCallback((notification: Notification) => {
+    if (notification.type === "event_invitation") {
+      router.push("/(app)/invites");
+      return;
+    }
     const eventId = notification.relatedEventId?.trim();
     if (!eventId) return;
     router.push({ pathname: "/(app)/event/[id]", params: { id: eventId } });
   }, []);
+
+  const handleBookingRequestPress = useCallback(
+    (notification: Notification) => {
+      focusRequests(notification.relatedRequestId ?? null);
+      router.dismissTo("/(app)/(tabs)/(home)");
+    },
+    [focusRequests]
+  );
+
+  const handleFacilityAdminInvitePress = useCallback(
+    (notification: Notification) => {
+      const facilityId = notification.relatedUserId?.trim();
+      const userId = currentUser?.id;
+      if (!facilityId || !userId) {
+        Alert.alert("Error", "Could not process this invite.");
+        return;
+      }
+
+      const membershipId = membershipDocId(facilityId, userId);
+
+      Alert.alert(
+        "Facility admin invite",
+        notification.message,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Decline",
+            style: "destructive",
+            onPress: () => {
+              void (async () => {
+                try {
+                  await declineInvite(membershipId);
+                  await loadNotifications();
+                } catch (error) {
+                  Alert.alert(
+                    "Error",
+                    error instanceof Error ? error.message : "Failed to decline invite."
+                  );
+                }
+              })();
+            },
+          },
+          {
+            text: "Accept",
+            onPress: () => {
+              void (async () => {
+                try {
+                  await acceptInvite(membershipId);
+                  await useFacilityMembershipStore
+                    .getState()
+                    .loadUserMemberships(userId, true);
+                  await loadNotifications();
+                  Alert.alert(
+                    "Admin access granted",
+                    "You can manage this facility from your home screen."
+                  );
+                } catch (error) {
+                  Alert.alert(
+                    "Error",
+                    error instanceof Error ? error.message : "Failed to accept invite."
+                  );
+                }
+              })();
+            },
+          },
+        ]
+      );
+    },
+    [currentUser?.id, loadNotifications]
+  );
+
+  const handleNotificationPress = useCallback(
+    (notification: Notification) => {
+      void setReadState(notification, true);
+
+      if (notification.type === "facility_admin_invite") {
+        handleFacilityAdminInvitePress(notification);
+        return;
+      }
+      if (notification.type === "booking_request") {
+        handleBookingRequestPress(notification);
+        return;
+      }
+      if (
+        notification.type === "event_invitation" ||
+        Boolean(notification.relatedEventId?.trim())
+      ) {
+        handleEventNotificationPress(notification);
+      }
+    },
+    [
+      setReadState,
+      handleFacilityAdminInvitePress,
+      handleBookingRequestPress,
+      handleEventNotificationPress,
+    ]
+  );
+
+  const getNotificationAccessibilityLabel = useCallback(
+    (notification: Notification) => {
+      if (notification.type === "event_invitation") {
+        return `Open event invitations: ${notification.title}`;
+      }
+      if (notification.type === "facility_admin_invite") {
+        return `Respond to facility admin invite: ${notification.title}`;
+      }
+      if (notification.type === "booking_request") {
+        return `Open booking request: ${notification.title}`;
+      }
+      if (notification.relatedEventId?.trim()) {
+        return `Open event: ${notification.title}`;
+      }
+      return `Mark "${notification.title}" as read`;
+    },
+    []
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-[#EBEFF2]">
@@ -260,10 +434,17 @@ export default function NotificationsModal() {
 
         {/* Recent Notifications */}
         <View className="mb-6">
-          <Text className="text-lg font-semibold text-gray-900 mb-3">
+          <Text className="text-lg font-semibold text-gray-900 mb-1">
             Recent Notifications {notifications.length > 0 && `(${notifications.length})`}
           </Text>
-          
+          {!loading && notifications.length > 0 ? (
+            <Text className="text-xs text-gray-400 mb-3">
+              Tap to open, long-press to mark unread
+            </Text>
+          ) : (
+            <View className="mb-3" />
+          )}
+
           {loading ? (
             <View className="py-8 items-center justify-center bg-white rounded-xl shadow-[0px_4px_4px_rgba(0,0,0,0.05)]">
               <ActivityIndicator size="large" color="#00B0FF" />
@@ -281,7 +462,6 @@ export default function NotificationsModal() {
             <View>
               {notifications.map((notification) => {
                 const icon = getNotificationIcon(notification.type);
-                const opensEvent = Boolean(notification.relatedEventId?.trim());
                 const cardInner = (
                   <View
                     className={`flex-row items-start gap-3 p-4 bg-white rounded-xl shadow-[0px_4px_4px_rgba(0,0,0,0.05)] ${
@@ -310,18 +490,20 @@ export default function NotificationsModal() {
                     key={notification.id}
                     onDismiss={() => handleDismiss(notification.id, !notification.read)}
                   >
-                    {opensEvent ? (
-                      <GHTouchableOpacity
-                        onPress={() => handleEventNotificationPress(notification)}
-                        activeOpacity={0.75}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Open event: ${notification.title}`}
-                      >
-                        {cardInner}
-                      </GHTouchableOpacity>
-                    ) : (
-                      cardInner
-                    )}
+                    <GHTouchableOpacity
+                      onPress={() => handleNotificationPress(notification)}
+                      onLongPress={() =>
+                        void setReadState(notification, !notification.read)
+                      }
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel={getNotificationAccessibilityLabel(
+                        notification
+                      )}
+                      accessibilityHint="Long press to toggle read or unread"
+                    >
+                      {cardInner}
+                    </GHTouchableOpacity>
                   </SwipeableNotificationCard>
                 );
               })}

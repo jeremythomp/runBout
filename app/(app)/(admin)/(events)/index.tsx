@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   RefreshControl,
   Text,
   TextInput,
@@ -98,6 +99,9 @@ export default function AdminEvents() {
             placeholder="Search events..."
             className="flex-1 ml-3 text-base text-gray-900"
             placeholderTextColor="#969696"
+            returnKeyType="search"
+            onSubmitEditing={Keyboard.dismiss}
+            blurOnSubmit
           />
         </View>
       </View>
@@ -113,6 +117,7 @@ export default function AdminEvents() {
       <FlatList
         data={filteredEvents}
         keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 24 }}
         refreshControl={
           <RefreshControl

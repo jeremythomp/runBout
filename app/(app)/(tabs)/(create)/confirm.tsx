@@ -1,4 +1,5 @@
 import { CreateEventFormData } from "@/schemas/event";
+import { useCreateEventFlowReset } from "@/hooks/useCreateEventFlowReset";
 import { Facility, normalizeAmenities } from "@/services/FacilityService";
 import { createBookingRequest } from "@/services/RequestService";
 import { useCreateEvent, useCreateEventError, useIsCreatingEvent } from "@/stores/eventStore";
@@ -61,7 +62,21 @@ const ConfirmEventCreation = () => {
   const createEvent = useCreateEvent();
   const isCreating = useIsCreatingEvent();
   const createEventError = useCreateEventError();
+  const { resetCreateEventFlow } = useCreateEventFlowReset();
   const [facility, setFacility] = useState<Facility | null>(null);
+
+  const navigateToEventCreated = (params?: {
+    isPendingRequest?: string;
+    confirmationNumber?: string;
+  }) => {
+    resetCreateEventFlow();
+    router.dismissAll();
+    router.navigate(
+      params
+        ? { pathname: "/(app)/eventCreated", params }
+        : "/(app)/eventCreated"
+    );
+  };
 
   let data: EventDataWithFacility = null as unknown as EventDataWithFacility;
   try {
@@ -94,6 +109,7 @@ const ConfirmEventCreation = () => {
                 },
                 phone: fd.phone || "",
                 description: fd.description,
+                fieldTypes: fd.fieldTypes,
                 facilityFeatures: fd.facilityFeatures,
                 amenities: normalizeAmenities(fd.amenities),
                 equipment: fd.equipment,
@@ -176,7 +192,7 @@ const ConfirmEventCreation = () => {
         if (!currentUser) {
           throw new Error("No authenticated user found");
         }
-        await createBookingRequest({
+        const { confirmationNumber } = await createBookingRequest({
           type: "booking",
           userId: currentUser.uid,
           facilityId: data.facilityOptions.facilityId,
@@ -194,9 +210,12 @@ const ConfirmEventCreation = () => {
           requestedDate: new Date(data.startsAt),
           requestedStartTime: new Date(data.startsAt),
           requestedEndTime: new Date(data.endsAt),
+          fieldType: data.facilityOptions.fieldType
+            ? getName(data.facilityOptions.fieldType)
+            : undefined,
           message: data.facilityOptions.otherNotes || "",
         });
-        router.navigate({ pathname: "/(app)/eventCreated", params: { isPendingRequest: "true" } });
+        navigateToEventCreated({ isPendingRequest: "true", confirmationNumber });
         return;
       }
 
@@ -208,7 +227,7 @@ const ConfirmEventCreation = () => {
 
       await createEvent(eventDataToCreate);
 
-      router.navigate("/(app)/eventCreated");
+      navigateToEventCreated();
     } catch (error) {
       console.error("Error creating event:", error);
 
@@ -584,7 +603,7 @@ const ConfirmEventCreation = () => {
                   }}
                 />
 
-                {/* Payment Disclaimer */}
+                {/* Booking note */}
                 <Text
                   style={{
                     fontSize: 10,
@@ -596,21 +615,7 @@ const ConfirmEventCreation = () => {
                     marginBottom: 8,
                   }}
                 >
-                  Payment
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: "400",
-                    color: "#000000",
-                    fontFamily: "Inter",
-                    lineHeight: 18,
-                    marginBottom: 10,
-                  }}
-                >
-                  PayPal transactions are authorized through the PayPal web
-                  site. Click the button below to open PayPal to initiate the
-                  transaction.
+                  What happens next
                 </Text>
                 <Text
                   style={{
@@ -622,7 +627,10 @@ const ConfirmEventCreation = () => {
                     marginBottom: 24,
                   }}
                 >
-                  You'll have a chance to review your order before it's placed.
+                  Your booking request will be sent to the facility for review.
+                  You will receive a notification once it has been approved or
+                  declined. A confirmation number will be issued when you tap
+                  Request below.
                 </Text>
               </>
             ) : (

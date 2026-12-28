@@ -1,6 +1,6 @@
 import { getUiIcon } from "@/utils/icons";
 import * as Location from 'expo-location';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
@@ -8,6 +8,7 @@ import {
     FlatList,
     Image,
     Modal,
+    Platform,
     ScrollView,
     Text,
     TextInput,
@@ -15,7 +16,9 @@ import {
     View
 } from 'react-native';
 import MapView, { Marker, Region } from 'react-native-maps';
-import { Facility, findClosestFacility, getAllFacilities } from '@/services/FacilityService';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Facility, getAllFacilities } from '@/services/FacilityService';
+import { resolveLocationWithNearestFacility } from '@/utils/resolveLocationWithFacility';
 import FacilityCard from './FacilityCard';
 import { FacilityMapMarker } from './MapViewComponent';
 
@@ -39,6 +42,55 @@ interface LocationPickerProps {
   placeholder?: string;
   required?: boolean;
   disableFacilityDetection?: boolean;
+}
+
+async function reverseGeocode(latitude: number, longitude: number): Promise<string> {
+  const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+  console.log('[reverseGeocode] apiKey present:', !!apiKey, 'coords:', latitude, longitude);
+  if (apiKey) {
+    try {
+      const response = await fetch(
+        `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${apiKey}`
+      );
+      const data = await response.json();
+      console.log('[reverseGeocode] API status:', data.status, 'address:', data.results?.[0]?.formatted_address);
+      if (data.status === 'OK' && data.results?.[0]?.formatted_address) {
+        // Strip leading Plus Code (e.g. "5CGP+86, ") — common in areas without street addresses
+        return data.results[0].formatted_address.replace(/^[A-Z0-9]{4,8}\+[A-Z0-9]{2,3},\s*/i, '');
+      }
+    } catch (e) {
+      console.log('[reverseGeocode] fetch error:', e);
+    }
+  }
+  // Fallback: expo-location (works well on iOS)
+  try {
+    const results = await Location.reverseGeocodeAsync({ latitude, longitude });
+    if (results[0]) {
+      const r = results[0];
+      const street = r.streetNumber ? `${r.streetNumber} ${r.street || r.name || ''}`.trim() : (r.street || r.name || '');
+      const city = r.city || r.subregion || '';
+      const region = r.region || '';
+      return [street, city, region].filter(Boolean).join(', ');
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+function debounce<Args extends unknown[]>(
+  func: (...args: Args) => void | Promise<void>,
+  wait: number
+): (...args: Args) => void {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  return (...args: Args) => {
+    if (timeout !== undefined) {
+      clearTimeout(timeout);
+    }
+    timeout = setTimeout(() => {
+      void func(...args);
+    }, wait);
+  };
 }
 
 const LocationPicker: React.FC<LocationPickerProps> = ({
@@ -69,34 +121,32 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   const [showFacilityCard, setShowFacilityCard] = useState(false);
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [showFacilityList, setShowFacilityList] = useState(false);
+  const [isFacilitiesLoading, setIsFacilitiesLoading] = useState(false);
+  const [facilitiesError, setFacilitiesError] = useState<string | null>(null);
 
-  // Debounce utility function - moved above useCallback to fix dependency issue
-  function debounce<T extends (...args: any[]) => any>(func: T, wait: number): T {
-    let timeout: number;
-    return ((...args: any[]) => {
-      clearTimeout(timeout);
-      timeout = setTimeout(() => func(...args), wait);
-    }) as T;
-  }
+  const loadFacilities = useCallback(async () => {
+    setIsFacilitiesLoading(true);
+    setFacilitiesError(null);
+    try {
+      const allFacilities = await getAllFacilities();
+      setFacilities(allFacilities);
+    } catch (error: any) {
+      if (error?.code !== 'firestore/permission-denied') {
+        console.error('Error loading facilities:', error);
+      }
+      setFacilities([]);
+      setFacilitiesError('Could not load facilities. Tap to retry.');
+    } finally {
+      setIsFacilitiesLoading(false);
+    }
+  }, []);
 
   // Fetch facilities when modal opens (only if facility detection is enabled)
   useEffect(() => {
     if (isModalVisible && !disableFacilityDetection) {
-      const loadFacilities = async () => {
-        try {
-          const allFacilities = await getAllFacilities();
-          setFacilities(allFacilities);
-        } catch (error: any) {
-          // Silently handle errors - don't disrupt location picking
-          if (error?.code !== 'firestore/permission-denied') {
-            console.error('Error loading facilities:', error);
-          }
-          setFacilities([]); // Set empty array so facility detection doesn't work
-        }
-      };
       loadFacilities();
     }
-  }, [isModalVisible, disableFacilityDetection]);
+  }, [isModalVisible, disableFacilityDetection, loadFacilities]);
 
   useEffect(() => {
     if (value) {
@@ -127,77 +177,70 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   }, [selectedLocation, hasUserSelected, fadeAnim]);
 
 
-  const debouncedSearch = useCallback(
-    debounce(async (query: string) => {
-      if (!query.trim() || query.length < 3) {
-        setSuggestions([]);
-        setShowSuggestions(false);
-        setIsSearching(false);
-        return;
-      }
-
-      setIsSearching(true);
-      try {
-        const results = await Location.geocodeAsync(query);
-        
-        if (results.length === 0) {
+  const debouncedSearch = useMemo(
+    () =>
+      debounce(async (query: string) => {
+        if (!query.trim() || query.length < 3) {
           setSuggestions([]);
           setShowSuggestions(false);
           setIsSearching(false);
           return;
         }
 
-        const suggestionResults: LocationSuggestion[] = results.slice(0, 5).map((result, index) => ({
-          address: query + (index > 0 ? `, Result ${index + 1}` : ''),
-          latitude: result.latitude,
-          longitude: result.longitude,
-        }));
+        setIsSearching(true);
+        try {
+          const results = await Location.geocodeAsync(query);
 
-        // Get more detailed addresses for better suggestions
-        const detailedSuggestions = await Promise.all(
-          suggestionResults.map(async (suggestion) => {
-            try {
-              const addressResults = await Location.reverseGeocodeAsync({
-                latitude: suggestion.latitude,
-                longitude: suggestion.longitude,
-              });
-              
-              const detailedAddress = addressResults[0]
-                ? `${addressResults[0].street || ''} ${addressResults[0].city || ''} ${addressResults[0].region || ''}`.trim()
-                : suggestion.address;
+          if (results.length === 0) {
+            setSuggestions([]);
+            setShowSuggestions(false);
+            setIsSearching(false);
+            return;
+          }
 
-              return {
-                ...suggestion,
-                address: detailedAddress || suggestion.address,
-              };
-            } catch {
-              return suggestion;
-            }
-          })
-        );
+          const suggestionResults: LocationSuggestion[] = results.slice(0, 5).map((result, index) => ({
+            address: query + (index > 0 ? `, Result ${index + 1}` : ''),
+            latitude: result.latitude,
+            longitude: result.longitude,
+          }));
 
-        setSuggestions(detailedSuggestions);
-        setShowSuggestions(detailedSuggestions.length > 0);
-      } catch (error: any) {
-        // Ignore harmless geocoding warnings (common on iOS Simulator)
-        const errorMessage = error?.message || String(error);
-        if (errorMessage.includes('default.csv') || errorMessage.includes('GeoServices')) {
-          setSuggestions([]);
-          setShowSuggestions(false);
-        } else {
-          console.error('Geocoding error:', error);
-          Alert.alert(
-            'Location Search Issue',
-            'Unable to search locations. This may be due to emulator limitations. Try:\n\n1. Testing on a physical device\n2. Tapping the map directly\n3. Using the current location button',
-            [{ text: 'OK' }]
+          // Get more detailed addresses for better suggestions
+          const detailedSuggestions = await Promise.all(
+            suggestionResults.map(async (suggestion) => {
+              try {
+                const detailedAddress = await reverseGeocode(suggestion.latitude, suggestion.longitude);
+                return {
+                  ...suggestion,
+                  address: detailedAddress || suggestion.address,
+                };
+              } catch {
+                return suggestion;
+              }
+            })
           );
-          setSuggestions([]);
-          setShowSuggestions(false);
+
+          setSuggestions(detailedSuggestions);
+          setShowSuggestions(detailedSuggestions.length > 0);
+        } catch (error: any) {
+          // Ignore harmless geocoding warnings (common on iOS Simulator)
+          const errorMessage = error?.message || String(error);
+          if (errorMessage.includes('default.csv') || errorMessage.includes('GeoServices')) {
+            setSuggestions([]);
+            setShowSuggestions(false);
+          } else {
+            console.error('Geocoding error:', error);
+            Alert.alert(
+              'Location Search Issue',
+              'Unable to search locations. This may be due to emulator limitations. Try:\n\n1. Testing on a physical device\n2. Tapping the map directly\n3. Using the current location button',
+              [{ text: 'OK' }]
+            );
+            setSuggestions([]);
+            setShowSuggestions(false);
+          }
+        } finally {
+          setIsSearching(false);
         }
-      } finally {
-        setIsSearching(false);
-      }
-    }, 500),
+      }, 500),
     []
   );
 
@@ -207,42 +250,28 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   };
 
   const handleSuggestionSelect = async (suggestion: LocationSuggestion) => {
-    // Check for nearby facilities first (only if facility detection is enabled)
-    let facilityId: string | undefined;
-    let facilityName: string | undefined;
-    
-    if (!disableFacilityDetection) {
-      try {
-        const closestFacility = await findClosestFacility(suggestion.latitude, suggestion.longitude);
-        if (closestFacility) {
-          setMatchedFacility(closestFacility);
-          setShowFacilityCard(true);
-          facilityId = closestFacility.id;
-          facilityName = closestFacility.facilityName;
-        } else {
-          setMatchedFacility(null);
-          setShowFacilityCard(false);
-        }
-      } catch (error) {
-        console.error('Error checking for nearby facilities:', error);
-      }
+    const { location, matched } = await resolveLocationWithNearestFacility(
+      suggestion.latitude,
+      suggestion.longitude,
+      suggestion.address,
+      { disableFacilityDetection }
+    );
+
+    if (matched) {
+      setMatchedFacility(matched);
+      setShowFacilityCard(true);
+    } else {
+      setMatchedFacility(null);
+      setShowFacilityCard(false);
     }
 
-    const newLocation: LocationData = {
-      latitude: suggestion.latitude,
-      longitude: suggestion.longitude,
-      address: suggestion.address,
-      facilityId,
-      facilityName,
-    };
-
-    setSelectedLocation(newLocation);
+    setSelectedLocation(location);
     setHasUserSelected(true);
-    setSearchQuery(suggestion.address);
+    setSearchQuery(location.address ?? suggestion.address);
     setShowSuggestions(false);
     setRegion({
-      latitude: suggestion.latitude,
-      longitude: suggestion.longitude,
+      latitude: location.latitude,
+      longitude: location.longitude,
       latitudeDelta: 0.005,
       longitudeDelta: 0.005,
     });
@@ -257,58 +286,37 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         return;
       }
 
-      const location = await Location.getCurrentPositionAsync({});
-      const { latitude, longitude } = location.coords;
+      const position = await Location.getCurrentPositionAsync({});
+      const { latitude, longitude } = position.coords;
 
       // Get address for the current location
       let address = 'Current Location';
       try {
-        const addressResults = await Location.reverseGeocodeAsync({
-          latitude,
-          longitude,
-        });
-
-        address = addressResults[0]
-          ? `${addressResults[0].street || ''} ${addressResults[0].city || ''} ${addressResults[0].region || ''}`.trim() || 'Current Location'
-          : 'Current Location';
+        address = await reverseGeocode(latitude, longitude) || 'Current Location';
       } catch {
         // Keep default 'Current Location' address
       }
 
-      // Check for nearby facilities (only if facility detection is enabled)
-      let facilityId: string | undefined;
-      let facilityName: string | undefined;
-      
-      if (!disableFacilityDetection) {
-        try {
-          const closestFacility = await findClosestFacility(latitude, longitude);
-          if (closestFacility) {
-            setMatchedFacility(closestFacility);
-            setShowFacilityCard(true);
-            facilityId = closestFacility.id;
-            facilityName = closestFacility.facilityName;
-          } else {
-            setMatchedFacility(null);
-            setShowFacilityCard(false);
-          }
-        } catch (error) {
-          console.error('Error checking for nearby facilities:', error);
-        }
-      }
-
-      const newLocation: LocationData = {
+      const { location, matched } = await resolveLocationWithNearestFacility(
         latitude,
         longitude,
         address,
-        facilityId,
-        facilityName,
-      };
+        { disableFacilityDetection }
+      );
 
-      setSelectedLocation(newLocation);
+      if (matched) {
+        setMatchedFacility(matched);
+        setShowFacilityCard(true);
+      } else {
+        setMatchedFacility(null);
+        setShowFacilityCard(false);
+      }
+
+      setSelectedLocation(location);
       setHasUserSelected(true);
       setRegion({
-        latitude,
-        longitude,
+        latitude: location.latitude,
+        longitude: location.longitude,
         latitudeDelta: 0.005,
         longitudeDelta: 0.005,
       });
@@ -326,17 +334,26 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       const results = await Location.geocodeAsync(searchQuery);
       if (results.length > 0) {
         const result = results[0];
-        const newLocation: LocationData = {
-          latitude: result.latitude,
-          longitude: result.longitude,
-          address: searchQuery,
-        };
+        const { location, matched } = await resolveLocationWithNearestFacility(
+          result.latitude,
+          result.longitude,
+          searchQuery.trim(),
+          { disableFacilityDetection }
+        );
 
-        setSelectedLocation(newLocation);
+        if (matched) {
+          setMatchedFacility(matched);
+          setShowFacilityCard(true);
+        } else {
+          setMatchedFacility(null);
+          setShowFacilityCard(false);
+        }
+
+        setSelectedLocation(location);
         setHasUserSelected(true);
         setRegion({
-          latitude: result.latitude,
-          longitude: result.longitude,
+          latitude: location.latitude,
+          longitude: location.longitude,
           latitudeDelta: 0.005,
           longitudeDelta: 0.005,
         });
@@ -361,61 +378,48 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
     try {
       let address = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
       try {
-        const addressResults = await Location.reverseGeocodeAsync({
-          latitude,
-          longitude,
-        });
-
-        address = addressResults[0]
-          ? `${addressResults[0].street || ''} ${addressResults[0].city || ''} ${addressResults[0].region || ''}`.trim() || address
-          : address;
+        address = await reverseGeocode(latitude, longitude) || address;
       } catch {
         // Keep coordinate-based address
       }
 
-      // Check for nearby facilities (only if facility detection is enabled)
-      let facilityId: string | undefined;
-      let facilityName: string | undefined;
-      
-      if (!disableFacilityDetection) {
-        try {
-          const closestFacility = await findClosestFacility(latitude, longitude);
-          if (closestFacility) {
-            setMatchedFacility(closestFacility);
-            setShowFacilityCard(true);
-            facilityId = closestFacility.id;
-            facilityName = closestFacility.facilityName;
-          } else {
-            setMatchedFacility(null);
-            setShowFacilityCard(false);
-          }
-        } catch (error) {
-          console.error('Error checking for nearby facilities:', error);
-        }
-      }
-
-      const newLocation: LocationData = {
+      const { location, matched } = await resolveLocationWithNearestFacility(
         latitude,
         longitude,
         address,
-        facilityId,
-        facilityName,
-      };
+        { disableFacilityDetection }
+      );
 
-      setSelectedLocation(newLocation);
+      if (matched) {
+        setMatchedFacility(matched);
+        setShowFacilityCard(true);
+      } else {
+        setMatchedFacility(null);
+        setShowFacilityCard(false);
+      }
+
+      setSelectedLocation(location);
       setHasUserSelected(true);
     } catch (error: any) {
-      // Fallback to coordinates if reverse geocoding fails
       const errorMessage = error?.message || String(error);
       if (!errorMessage.includes('default.csv') && !errorMessage.includes('GeoServices')) {
         console.error('Error handling map press:', error);
       }
-      const newLocation: LocationData = {
+      const coordAddr = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+      const { location, matched } = await resolveLocationWithNearestFacility(
         latitude,
         longitude,
-        address: `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
-      };
-      setSelectedLocation(newLocation);
+        coordAddr,
+        { disableFacilityDetection }
+      );
+      if (matched) {
+        setMatchedFacility(matched);
+        setShowFacilityCard(true);
+      } else {
+        setMatchedFacility(null);
+        setShowFacilityCard(false);
+      }
+      setSelectedLocation(location);
       setHasUserSelected(true);
     }
   };
@@ -491,10 +495,14 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       <Modal
         visible={isModalVisible}
         animationType="slide"
-        presentationStyle="pageSheet"
+        presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : undefined}
+        statusBarTranslucent={Platform.OS === 'android' ? false : undefined}
         onRequestClose={closeModal}
       >
-        <View className="flex-1 bg-[#EBEFF2]">
+        <SafeAreaView
+          style={{ flex: 1, backgroundColor: '#EBEFF2' }}
+          edges={['top', 'right', 'left', 'bottom']}
+        >
           {/* Header */}
           <View 
             className="flex-row items-center justify-between border-b border-[#D9D9D9] bg-white px-4 py-3"
@@ -691,7 +699,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
             </TouchableOpacity>
 
             {/* Floating Facilities Button */}
-            {!disableFacilityDetection && facilities.length > 0 && (
+            {!disableFacilityDetection && (isFacilitiesLoading || facilities.length > 0 || !!facilitiesError) && (
               <TouchableOpacity
                 onPress={() => setShowFacilityList(prev => !prev)}
                 style={{
@@ -762,57 +770,84 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
                   </TouchableOpacity>
                 </View>
 
-                {/* Facility rows */}
-                <FlatList
-                  data={facilities}
-                  keyExtractor={(item) => item.id}
-                  showsVerticalScrollIndicator={false}
-                  keyboardShouldPersistTaps="handled"
-                  renderItem={({ item, index }) => (
+                {/* Facility rows — loading / error / list */}
+                {isFacilitiesLoading ? (
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                    <ActivityIndicator size="large" color="#00B0FF" />
+                    <Text style={{ marginTop: 12, color: '#969696', fontSize: 14 }}>
+                      Loading facilities...
+                    </Text>
+                  </View>
+                ) : facilitiesError ? (
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+                    <Text style={{ color: '#969696', fontSize: 14, textAlign: 'center', marginBottom: 16 }}>
+                      {facilitiesError}
+                    </Text>
                     <TouchableOpacity
-                      onPress={() => handleFacilitySelect(item)}
+                      onPress={loadFacilities}
                       style={{
-                        paddingHorizontal: 20,
-                        paddingVertical: 14,
-                        borderBottomWidth: index < facilities.length - 1 ? 1 : 0,
-                        borderBottomColor: '#EBEFF2',
+                        borderWidth: 1,
+                        borderColor: '#00B0FF',
+                        borderRadius: 20,
+                        paddingHorizontal: 24,
+                        paddingVertical: 10,
                       }}
                     >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                      <Text style={{ color: '#00B0FF', fontWeight: '600', fontSize: 14 }}>Retry</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <FlatList
+                    data={facilities}
+                    keyExtractor={(item) => item.id}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    renderItem={({ item, index }) => (
+                      <TouchableOpacity
+                        onPress={() => handleFacilitySelect(item)}
+                        style={{
+                          paddingHorizontal: 20,
+                          paddingVertical: 14,
+                          borderBottomWidth: index < facilities.length - 1 ? 1 : 0,
+                          borderBottomColor: '#EBEFF2',
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                          <Text
+                            style={{ fontSize: 15, fontWeight: '600', color: '#22272D', flex: 1 }}
+                            numberOfLines={1}
+                          >
+                            {item.facilityName}
+                          </Text>
+                          <View
+                            style={{
+                              backgroundColor: '#E6F7FF',
+                              borderRadius: 12,
+                              paddingHorizontal: 10,
+                              paddingVertical: 3,
+                              marginLeft: 8,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '600', color: '#00B0FF' }}>
+                              {item.facilityType}
+                            </Text>
+                          </View>
+                        </View>
                         <Text
-                          style={{ fontSize: 15, fontWeight: '600', color: '#22272D', flex: 1 }}
+                          style={{ fontSize: 13, color: '#969696' }}
                           numberOfLines={1}
                         >
-                          {item.facilityName}
+                          {item.address || item.location.address}
                         </Text>
-                        <View
-                          style={{
-                            backgroundColor: '#E6F7FF',
-                            borderRadius: 12,
-                            paddingHorizontal: 10,
-                            paddingVertical: 3,
-                            marginLeft: 8,
-                          }}
-                        >
-                          <Text style={{ fontSize: 11, fontWeight: '600', color: '#00B0FF' }}>
-                            {item.facilityType}
-                          </Text>
-                        </View>
+                      </TouchableOpacity>
+                    )}
+                    ListEmptyComponent={
+                      <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 14, color: '#969696' }}>No facilities available</Text>
                       </View>
-                      <Text
-                        style={{ fontSize: 13, color: '#969696' }}
-                        numberOfLines={1}
-                      >
-                        {item.address || item.location.address}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                  ListEmptyComponent={
-                    <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-                      <Text style={{ fontSize: 14, color: '#969696' }}>No facilities available</Text>
-                    </View>
-                  }
-                />
+                    }
+                  />
+                )}
               </View>
             )}
 
@@ -865,7 +900,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
               onDismiss={handleFacilityCardDismiss}
             />
           )}
-        </View>
+        </SafeAreaView>
       </Modal>
     </>
   );

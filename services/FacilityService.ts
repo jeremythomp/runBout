@@ -38,6 +38,7 @@ export interface Facility {
   };
   phone: string;
   description?: string;
+  fieldTypes?: { name: string; quantity: number }[];
   facilityFeatures?: { name: string; quantity: number }[];
   amenities?: AmenityItem[];
   equipment?: { name: string; quantity: number }[];
@@ -67,6 +68,7 @@ export const getFacilityById = async (id: string): Promise<Facility | null> => {
       },
       phone: data.phone || "",
       description: data.description,
+      fieldTypes: data.fieldTypes,
       facilityFeatures: data.facilityFeatures,
       amenities: normalizeAmenities(data.amenities),
       equipment: data.equipment,
@@ -93,7 +95,13 @@ export const getAllFacilities = async (): Promise<Facility[]> => {
     const facilities: Facility[] = [];
     querySnapshot.forEach((doc) => {
       const data = doc.data();
-      
+
+      // Exclude facilities that have not yet been approved.
+      // Missing facilityStatus is treated as approved for backward compatibility
+      // with existing accounts created before this field was introduced.
+      const status = data.facilityStatus;
+      if (status === "pending" || status === "rejected") return;
+
       // Ensure the facility has location data
       if (data.location && data.location.latitude && data.location.longitude) {
         facilities.push({
@@ -108,6 +116,7 @@ export const getAllFacilities = async (): Promise<Facility[]> => {
           },
           phone: data.phone || "",
           description: data.description,
+          fieldTypes: data.fieldTypes,
           facilityFeatures: data.facilityFeatures,
           amenities: normalizeAmenities(data.amenities),
           equipment: data.equipment,

@@ -1,4 +1,4 @@
-import { CreateEventFormData } from "@/schemas/event";
+import { CreateEventFormData, EditEventPayload } from "@/schemas/event";
 import { getAuth } from "@react-native-firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, getFirestore, query, runTransaction, serverTimestamp, Timestamp, updateDoc, where } from "@react-native-firebase/firestore";
 import { createNotification } from "./NotificationsService";
@@ -100,6 +100,159 @@ export function mapEventFromFirestoreData(docId: string, data: any): Event {
     facilityId: data.facilityId,
   };
 }
+
+export const EVENT_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const datesEffectivelyEqual = (a: Date, b: Date): boolean =>
+  Math.abs(a.getTime() - b.getTime()) < 1000;
+
+const locationsEffectivelyEqual = (
+  a: EventLocation,
+  b: EventLocation
+): boolean =>
+  a.name === b.name &&
+  (a.address ?? "") === (b.address ?? "") &&
+  a.coordinates[0] === b.coordinates[0] &&
+  a.coordinates[1] === b.coordinates[1];
+
+function collectEditChangeLabels(
+  before: Event,
+  after: {
+    name: string;
+    description?: string;
+    startsAt: Date;
+    endsAt: Date;
+    location: EventLocation;
+    maxParticipants: number;
+    visibility: "Public" | "Private";
+  },
+  locationComparable: boolean
+): string[] {
+  const labels: string[] = [];
+  const push = (s: string) => {
+    if (!labels.includes(s)) labels.push(s);
+  };
+  if (before.name !== after.name) push("Name");
+  if (
+    !datesEffectivelyEqual(before.startsAt, after.startsAt) ||
+    !datesEffectivelyEqual(before.endsAt, after.endsAt)
+  ) {
+    push("Time");
+  }
+  if (
+    locationComparable &&
+    !locationsEffectivelyEqual(before.location, after.location)
+  ) {
+    push("Location");
+  }
+  const descBefore = before.description ?? "";
+  const descAfter = after.description ?? "";
+  if (descBefore !== descAfter) push("Description");
+  if (before.maxParticipants !== after.maxParticipants) {
+    push("Max participants");
+  }
+  if (before.visibility !== after.visibility) push("Visibility");
+  return labels;
+}
+
+/**
+ * Host-only: update editable fields. Locked within 24h of start.
+ * Notifies current participants (excluding host) when something changed.
+ */
+export const updateEvent = async (
+  eventId: string,
+  updates: EditEventPayload
+): Promise<void> => {
+  const auth = getAuth();
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error("No authenticated user found");
+  }
+
+  const eventRef = doc(db, "events", eventId);
+  const snap = await getDoc(eventRef);
+  if (!snap.exists()) {
+    throw new Error("Event not found");
+  }
+  const raw = snap.data()!;
+  const existing = mapEventFromFirestoreData(eventId, raw);
+
+  if (existing.createdByUserId !== user.uid) {
+    throw new Error("Only the organiser can edit this event");
+  }
+
+  const mergedStartsAt = new Date(updates.startsAt);
+  const mergedEndsAt = new Date(updates.endsAt);
+
+  if (mergedStartsAt.getTime() - Date.now() <= EVENT_EDIT_WINDOW_MS) {
+    throw new Error(
+      "Event cannot be edited within 24 hours of the start time"
+    );
+  }
+
+  const hasFacility = Boolean(existing.facilityId);
+  const nextLocation = hasFacility ? existing.location : updates.location;
+
+  const nextState = {
+    name: updates.name,
+    description: updates.description ?? "",
+    startsAt: mergedStartsAt,
+    endsAt: mergedEndsAt,
+    location: nextLocation,
+    maxParticipants: updates.maxParticipants,
+    visibility: updates.visibility,
+  };
+
+  const changeLabels = collectEditChangeLabels(
+    existing,
+    nextState,
+    !hasFacility
+  );
+
+  const payload: Record<string, unknown> = {
+    name: nextState.name,
+    startsAt: Timestamp.fromDate(mergedStartsAt),
+    endsAt: Timestamp.fromDate(mergedEndsAt),
+    description: nextState.description,
+    maxParticipants: nextState.maxParticipants,
+    visibility: nextState.visibility,
+    updatedAt: serverTimestamp(),
+  };
+  if (!hasFacility) {
+    payload.location = nextState.location;
+  }
+
+  await updateDoc(eventRef, payload);
+
+  if (changeLabels.length === 0) {
+    return;
+  }
+
+  const participantIds = existing.participants ?? [];
+  const recipients = participantIds.filter(
+    (id) => id !== existing.createdByUserId
+  );
+  const summary = changeLabels.join(", ");
+  const title = `"${nextState.name}" has been updated`;
+  const message = `The following was changed: ${summary}`;
+
+  await Promise.all(
+    recipients.map(async (participantId) => {
+      try {
+        await createNotification(
+          participantId,
+          "event_update",
+          title,
+          message,
+          eventId,
+          existing.createdByUserId
+        );
+      } catch (e) {
+        console.error("updateEvent: notification error for", participantId, e);
+      }
+    })
+  );
+};
 
 /**
  * Get all public events from Firestore
@@ -405,13 +558,11 @@ export const toggleEventLike = async (eventId: string): Promise<boolean> => {
 
       const eventData = eventDoc.data();
       const likedBy = eventData?.likedBy || [];
+      const participants = eventData?.participants || [];
       const isCurrentlyLiked = likedBy.includes(user.uid);
 
       if (isCurrentlyLiked) {
         // Unlike: Remove user ID from event's likedBy array and event ID from user's likedEvents array
-        const userData = userDoc.data();
-        const likedEvents = userData?.likedEvents || [];
-        
         transaction.update(eventRef, {
           likedBy: arrayRemove(user.uid),
           updatedAt: serverTimestamp(),
@@ -422,6 +573,13 @@ export const toggleEventLike = async (eventId: string): Promise<boolean> => {
           updatedAt: serverTimestamp(),
         });
       } else {
+        if (!participants.includes(user.uid)) {
+          throw new Error("Only attendees can like this event");
+        }
+        if (safeToDate(eventData?.endsAt).getTime() >= Date.now()) {
+          throw new Error("Only attendees can like past events");
+        }
+
         // Like: Add user ID to event's likedBy array and event ID to user's likedEvents array
         transaction.update(eventRef, {
           likedBy: arrayUnion(user.uid),
@@ -689,6 +847,94 @@ export const declineEventInvite = async (eventId: string): Promise<void> => {
 };
 
 /**
+ * Invite friends to an existing event. Only the owner may invite to a private event.
+ * For public events, the owner or any current participant may invite.
+ * Adds to pendingInviteUserIds and sends event_invitation notifications.
+ */
+export const inviteFriendsToEvent = async (
+  eventId: string,
+  friendIds: string[]
+): Promise<void> => {
+  const auth = getAuth();
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error("No authenticated user found");
+  }
+  if (!friendIds.length) {
+    return;
+  }
+
+  const eventRef = doc(db, "events", eventId);
+  const eventSnap = await getDoc(eventRef);
+  if (!eventSnap.exists()) {
+    throw new Error("Event not found");
+  }
+
+  const data = eventSnap.data()!;
+  const visibility = String(data.visibility ?? "");
+  const isPublic = visibility.toLowerCase() === "public";
+  const isOwner = data.createdByUserId === user.uid;
+  const participants: string[] = data.participants || [];
+  const isParticipant = participants.includes(user.uid);
+
+  if (!isOwner && !(isPublic && isParticipant)) {
+    throw new Error(
+      "You don’t have permission to invite people to this event"
+    );
+  }
+
+  const startsAt = safeToDate(data.startsAt);
+  if (startsAt < new Date()) {
+    throw new Error("This event has already started or ended");
+  }
+
+  const existing: string[] = [
+    data.createdByUserId,
+    ...participants,
+    ...(data.pendingInviteUserIds || []),
+  ];
+  const toInvite = friendIds.filter((id) => !existing.includes(id));
+  if (!toInvite.length) {
+    return;
+  }
+
+  await updateDoc(eventRef, {
+    pendingInviteUserIds: arrayUnion(...toInvite),
+    updatedAt: serverTimestamp(),
+  });
+
+  const inviterName = await getUserDisplayNameForNotification(user.uid);
+  const eventName: string = data.name || "an event";
+  const dateStr = startsAt.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+  const timeStr = startsAt.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+
+  await Promise.all(
+    toInvite.map(async (friendId) => {
+      try {
+        await createNotification(
+          friendId,
+          "event_invitation",
+          "Event Invitation",
+          `${inviterName} invited you to "${eventName}" on ${dateStr} at ${timeStr}`,
+          eventId,
+          user.uid
+        );
+      } catch (e) {
+        console.error("inviteFriendsToEvent: notification error for", friendId, e);
+      }
+    })
+  );
+};
+
+/**
  * Leave an event (remove self from participants). Notifies the event creator.
  */
 export const leaveEvent = async (eventId: string): Promise<void> => {
@@ -739,6 +985,55 @@ export const leaveEvent = async (eventId: string): Promise<void> => {
   } catch (e) {
     console.error("leaveEvent: notification error", e);
   }
+};
+
+/**
+ * Host-only: remove another user from participants. Cannot remove the organiser or oneself via this API (organiser uses Leave).
+ */
+export const removeEventParticipant = async (
+  eventId: string,
+  participantIdToRemove: string
+): Promise<void> => {
+  const auth = getAuth();
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error("No authenticated user found");
+  }
+
+  const eventRef = doc(db, "events", eventId);
+
+  await runTransaction(db, async (transaction) => {
+    const eventSnap = await transaction.get(eventRef);
+    if (!eventSnap.exists()) {
+      throw new Error("Event not found");
+    }
+    const data = eventSnap.data()!;
+    const hostId = data.createdByUserId as string;
+    if (hostId !== user.uid) {
+      throw new Error("Only the organiser can remove attendees");
+    }
+    if (participantIdToRemove === user.uid) {
+      throw new Error("Use Leave event to remove yourself");
+    }
+    if (participantIdToRemove === hostId) {
+      throw new Error("You cannot remove the organiser from the attendee list");
+    }
+
+    const startsAt = safeToDate(data.startsAt);
+    if (startsAt < new Date()) {
+      throw new Error("You cannot change attendees after the event has started");
+    }
+
+    const participants: string[] = data.participants || [];
+    if (!participants.includes(participantIdToRemove)) {
+      throw new Error("That user is not on this attendee list");
+    }
+
+    transaction.update(eventRef, {
+      participants: arrayRemove(participantIdToRemove),
+      updatedAt: serverTimestamp(),
+    });
+  });
 };
 
 /**

@@ -38,9 +38,12 @@ export const bookingRequestSchema = z.object({
   requestedDate: z.date(),
   requestedStartTime: z.date(),
   requestedEndTime: z.date(),
+  // Name of the facility's bookable field/court that was requested (from Facility.fieldTypes)
+  fieldType: z.string().optional(),
   status: RequestStatus,
   message: z.string().optional(),
   eventId: z.string().optional(), // populated when the event is created upon approval
+  confirmationNumber: z.string().optional(), // human-readable reference, e.g. RB-20260602-AB3X7Q
   createdAt: z.date(),
   updatedAt: z.date(),
 });

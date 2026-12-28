@@ -1,5 +1,6 @@
 import { Facility } from '@/services/FacilityService';
 import { formatTimeDisplay, todayKey } from '@/utils/openingHours';
+import { truncateText } from '@/utils/text';
 import React, { useMemo } from 'react';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
 
@@ -24,6 +25,7 @@ const FacilityCardCarousel: React.FC<FacilityCardCarouselProps> = ({
   }, [facility.openingHours]);
 
   const borderColor = isSelected ? '#00B0FF' : '#E5E7EB';
+  const address = facility.address || facility.location.address;
 
   return (
     <TouchableOpacity
@@ -64,7 +66,7 @@ const FacilityCardCarousel: React.FC<FacilityCardCarouselProps> = ({
             numberOfLines={1}
             ellipsizeMode="tail"
           >
-            {facility.address || facility.location.address}
+            {address ? truncateText(address) : null}
           </Text>
         </View>
 

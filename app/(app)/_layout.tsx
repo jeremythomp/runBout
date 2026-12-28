@@ -1,9 +1,11 @@
+import { useAccountStatusGuard } from "@/hooks/useAccountStatusGuard";
 import { useIsPlatformAdmin } from "@/stores/userStore";
 import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { Stack } from "expo-router";
 import type { ReactElement } from "react";
 
 export default function AppLayout(): ReactElement {
+  useAccountStatusGuard();
   const isPlatformAdmin = useIsPlatformAdmin();
 
   return (
@@ -32,6 +34,12 @@ export default function AppLayout(): ReactElement {
         name="event/[id]"
         options={{
           animation: 'slide_from_right',
+        }}
+      />
+      <Stack.Screen
+        name="editEvent/[id]"
+        options={{
+          animation: "slide_from_right",
         }}
       />
       <Stack.Screen

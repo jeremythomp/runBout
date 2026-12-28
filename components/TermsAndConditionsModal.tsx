@@ -38,7 +38,7 @@ const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = ({
       scale.value = withTiming(0.8, { duration: 150 });
       opacity.value = withTiming(0, { duration: 150 });
     }
-  }, [visible]);
+  }, [visible, opacity, scale]);
 
   const animatedStyle = useAnimatedStyle(() => {
     return {
@@ -109,10 +109,17 @@ const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = ({
                   1. ACCEPTANCE OF TERMS
                 </Text>
                 <Text className="mb-2 text-base leading-6 text-gray-700">
-                  By downloading, accessing, or using the Run Bout App (the "App") on any device, you agree to be bound by these Terms and Conditions ("Terms"), as well as our Privacy Policy. If you do not agree with these Terms, please discontinue use of the App immediately.
+                  By downloading, accessing, or using the Run Bout App (the &quot;App&quot;) on any
+                  device, you agree to be bound by these Terms and Conditions (&quot;Terms&quot;), as
+                  well as our Privacy Policy. If you do not agree with these Terms, please discontinue use
+                  of the App immediately.
                 </Text>
                 <Text className="mb-2 text-base leading-6 text-gray-700">
-                  The Run Bout App ("Run Bout", "we", "our", or "us") facilitates the scheduling and participation in recreational sports and pick-up games. We are not responsible for the accuracy of any user-submitted information or the conduct of any user who interacts with the App or attends an event arranged through it.
+                  The Run Bout App (&quot;Run Bout&quot;, &quot;we&quot;, &quot;our&quot;, or
+                  &quot;us&quot;) facilitates the scheduling and participation in recreational sports and
+                  pick-up games. We are not responsible for the accuracy of any user-submitted information
+                  or the conduct of any user who interacts with the App or attends an event arranged through
+                  it.
                 </Text>
                 <Text className="text-base leading-6 text-gray-700">
                   We reserve the right to modify these Terms at any time without prior notice. Continued use of the App constitutes acceptance of the updated Terms.
@@ -204,7 +211,8 @@ const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = ({
                   • Run Bout will not be held liable for any indirect, incidental, punitive, special, or consequential damages, or loss of data or profits arising out of your use of the App.
                 </Text>
                 <Text className="mb-2 text-base leading-6 text-gray-700">
-                  • Run Bout's total liability under any circumstance will not exceed the amount you paid (if any) to use the App within the past 12 months.
+                  • Run Bout&apos;s total liability under any circumstance will not exceed the amount you
+                  paid (if any) to use the App within the past 12 months.
                 </Text>
                 <Text className="text-base leading-6 text-gray-700">
                   This limitation applies regardless of whether the claim is based on warranty, contract, tort, negligence, or any other legal theory.

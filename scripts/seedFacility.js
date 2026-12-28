@@ -92,14 +92,18 @@ const facility = {
   primaryContact: 'Jane Doe',
   businessRegistrationNumber: 'brn8748978',
 
-  // Facility features
-  facilityFeatures: [
-    { name: 'Court Surface: Multi-purpose indoor court', quantity: 1 },
+  // Field types (bookable playing spaces — what event organizers pick from)
+  fieldTypes: [
+    { name: 'Multi-purpose indoor court', quantity: 1 },
     { name: 'Basketball', quantity: 2 },
     { name: 'Netball', quantity: 2 },
     { name: 'Volleyball', quantity: 2 },
     { name: 'Badminton', quantity: 4 },
     { name: 'Table Tennis', quantity: 6 },
+  ],
+
+  // Facility features (building amenities, not bookable spaces)
+  facilityFeatures: [
     { name: 'Spectator Seating', quantity: 5000 },
     { name: 'Changing Rooms', quantity: 4 },
     { name: 'Shower Facilities', quantity: 8 },

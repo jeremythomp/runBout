@@ -33,7 +33,6 @@ export default function FacilityProfileSection({
 
   // Shared values for animations
   const progress = useSharedValue(0);
-  const contentHeight = useSharedValue(0);
   const contentOpacity = useSharedValue(0);
 
   useEffect(() => {

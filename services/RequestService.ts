@@ -24,6 +24,84 @@ import {
 
 const db = getFirestore();
 
+export interface BusySlot {
+  id: string;
+  start: Date;
+  end: Date;
+  kind: "event" | "pending" | "approved";
+  title: string;
+}
+
+const overlaps = (
+  aStart: Date,
+  aEnd: Date,
+  bStart: Date,
+  bEnd: Date,
+): boolean => aStart < bEnd && aEnd > bStart;
+
+/**
+ * Returns all confirmed events + pending/approved booking requests for a facility.
+ * Used for overlap checks and for the calendar pending-dot query.
+ */
+export const getFacilityAvailability = async (
+  facilityId: string
+): Promise<BusySlot[]> => {
+  const [eventsSnap, requestsSnap] = await Promise.all([
+    getDocs(query(collection(db, "events"), where("facilityId", "==", facilityId))),
+    getDocs(
+      query(
+        collection(db, "requests"),
+        where("facilityId", "==", facilityId),
+        where("type", "==", "booking")
+      )
+    ),
+  ]);
+
+  const slots: BusySlot[] = [];
+
+  eventsSnap.forEach((d) => {
+    const data = d.data();
+    slots.push({
+      id: d.id,
+      start: safeToDate(data.startsAt),
+      end: safeToDate(data.endsAt),
+      kind: "event",
+      title: data.name ?? "",
+    });
+  });
+
+  requestsSnap.forEach((d) => {
+    const data = d.data();
+    if (data.status !== "pending" && data.status !== "approved") return;
+    slots.push({
+      id: d.id,
+      start: safeToDate(data.requestedStartTime),
+      end: safeToDate(data.requestedEndTime),
+      kind: data.status as "pending" | "approved",
+      title: data.eventDetails?.name ?? "",
+    });
+  });
+
+  return slots;
+};
+
+/**
+ * Generates a human-readable booking confirmation number.
+ * Format: RB-YYYYMMDD-XXXXXX (6 chars, ambiguous chars removed)
+ */
+const generateConfirmationNumber = (): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let suffix = "";
+  for (let i = 0; i < 6; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `RB-${y}${m}${d}-${suffix}`;
+};
+
 /**
  * Helper function to safely convert Firestore Timestamp to Date
  */
@@ -46,9 +124,23 @@ const safeToDate = (timestamp: any): Date => {
  */
 export const createBookingRequest = async (
   requestData: CreateBookingRequest
-): Promise<string> => {
+): Promise<{ id: string; confirmationNumber: string }> => {
   try {
     const requestsRef = collection(db, "requests");
+    const confirmationNumber = generateConfirmationNumber();
+
+    // Overlap pre-check before writing
+    const busySlots = await getFacilityAvailability(requestData.facilityId);
+    const newStart = new Date(requestData.requestedStartTime);
+    const newEnd = new Date(requestData.requestedEndTime);
+    const hasConflict = busySlots.some((slot) =>
+      overlaps(newStart, newEnd, slot.start, slot.end)
+    );
+    if (hasConflict) {
+      throw new Error(
+        "This time slot overlaps with an existing booking or event at the facility."
+      );
+    }
 
     const requestDoc = {
       type: "booking",
@@ -68,8 +160,10 @@ export const createBookingRequest = async (
       requestedDate: Timestamp.fromDate(new Date(requestData.requestedDate)),
       requestedStartTime: Timestamp.fromDate(new Date(requestData.requestedStartTime)),
       requestedEndTime: Timestamp.fromDate(new Date(requestData.requestedEndTime)),
+      fieldType: requestData.fieldType || "",
       status: "pending",
       message: requestData.message || "",
+      confirmationNumber,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -84,13 +178,14 @@ export const createBookingRequest = async (
         "New Booking Request",
         `A new booking request for "${requestData.eventDetails.name}" has been submitted and is awaiting your approval.`,
         undefined,
-        requestData.userId
+        requestData.userId,
+        docRef.id
       );
     } catch (notificationError) {
       console.error("Error sending booking_request notification:", notificationError);
     }
 
-    return docRef.id;
+    return { id: docRef.id, confirmationNumber };
   } catch (error) {
     console.error("Error creating booking request:", error);
     throw error;
@@ -153,8 +248,10 @@ export const getBookingRequestsForFacility = async (
         requestedDate: safeToDate(data.requestedDate),
         requestedStartTime: safeToDate(data.requestedStartTime),
         requestedEndTime: safeToDate(data.requestedEndTime),
+        fieldType: data.fieldType,
         status: data.status,
         message: data.message,
+        confirmationNumber: data.confirmationNumber,
         createdAt: safeToDate(data.createdAt),
         updatedAt: safeToDate(data.updatedAt),
       } as BookingRequest);
@@ -232,8 +329,10 @@ export const getAllRequestsForFacility = async (
           requestedDate: safeToDate(data.requestedDate),
           requestedStartTime: safeToDate(data.requestedStartTime),
           requestedEndTime: safeToDate(data.requestedEndTime),
+          fieldType: data.fieldType,
           status: data.status,
           message: data.message,
+          confirmationNumber: data.confirmationNumber,
           createdAt: safeToDate(data.createdAt),
           updatedAt: safeToDate(data.updatedAt),
         } as BookingRequest);
@@ -306,8 +405,10 @@ export const getBookingRequestsByUser = async (
         requestedDate: safeToDate(data.requestedDate),
         requestedStartTime: safeToDate(data.requestedStartTime),
         requestedEndTime: safeToDate(data.requestedEndTime),
+        fieldType: data.fieldType,
         status: data.status,
         message: data.message,
+        confirmationNumber: data.confirmationNumber,
         createdAt: safeToDate(data.createdAt),
         updatedAt: safeToDate(data.updatedAt),
       } as BookingRequest);
@@ -375,6 +476,30 @@ export const approveBookingRequest = async (requestId: string): Promise<void> =>
 
     // exists() has been verified above; non-null assertion is safe here
     const data = requestSnap.data()!;
+
+    // Guard: facility must be approved before any booking can be approved.
+    // Absent facilityStatus is treated as approved (backward compat with legacy accounts).
+    const facilitySnap = await getDoc(doc(db, "users", data.facilityId));
+    const facilityData = facilitySnap.data();
+    const facilityStatus = facilityData?.facilityStatus;
+    if (facilityStatus && facilityStatus !== "approved") {
+      throw new Error(
+        `Facility account is ${facilityStatus}. Cannot approve booking requests.`
+      );
+    }
+
+    // Overlap pre-check before creating the event
+    const busySlots = await getFacilityAvailability(data.facilityId);
+    const reqStart = safeToDate(data.requestedStartTime);
+    const reqEnd = safeToDate(data.requestedEndTime);
+    const hasConflict = busySlots.some(
+      (slot) => slot.id !== requestId && overlaps(reqStart, reqEnd, slot.start, slot.end)
+    );
+    if (hasConflict) {
+      throw new Error(
+        "Cannot approve: this slot now conflicts with another booking or event."
+      );
+    }
 
     // Build event data from stored request details
     const eventData = {

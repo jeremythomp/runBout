@@ -5,9 +5,15 @@ import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from "react-na
 interface BookingRequestCardProps {
   request: BookingRequest & { id: string };
   onStatusUpdate: (requestId: string, status: "approved" | "rejected") => Promise<void>;
+  /** Highlights the card, e.g. when opened directly from a notification */
+  highlighted?: boolean;
 }
 
-const BookingRequestCard: React.FC<BookingRequestCardProps> = ({ request, onStatusUpdate }) => {
+const BookingRequestCard: React.FC<BookingRequestCardProps> = ({
+  request,
+  onStatusUpdate,
+  highlighted = false,
+}) => {
   const [isUpdating, setIsUpdating] = useState(false);
 
   const handleApprove = async () => {
@@ -22,7 +28,7 @@ const BookingRequestCard: React.FC<BookingRequestCardProps> = ({ request, onStat
             setIsUpdating(true);
             try {
               await onStatusUpdate(request.id, "approved");
-            } catch (error) {
+            } catch {
               Alert.alert("Error", "Failed to approve request. Please try again.");
             } finally {
               setIsUpdating(false);
@@ -46,7 +52,7 @@ const BookingRequestCard: React.FC<BookingRequestCardProps> = ({ request, onStat
             setIsUpdating(true);
             try {
               await onStatusUpdate(request.id, "rejected");
-            } catch (error) {
+            } catch {
               Alert.alert("Error", "Failed to reject request. Please try again.");
             } finally {
               setIsUpdating(false);
@@ -98,7 +104,11 @@ const BookingRequestCard: React.FC<BookingRequestCardProps> = ({ request, onStat
   };
 
   return (
-    <View className="mb-4 rounded-xl bg-white p-4 shadow-sm">
+    <View
+      className={`mb-4 rounded-xl bg-white p-4 shadow-sm ${
+        highlighted ? "border-2 border-[#00B0FF]" : ""
+      }`}
+    >
       {/* Header */}
       <View className="mb-3 flex-row items-start justify-between">
         <View className="flex-1">
@@ -133,7 +143,23 @@ const BookingRequestCard: React.FC<BookingRequestCardProps> = ({ request, onStat
             {request.eventDetails.maxParticipants}
           </Text>
         </View>
+        {request.fieldType ? (
+          <View className="mt-2 flex-row items-center">
+            <Text className="text-sm font-semibold text-black">Field: </Text>
+            <Text className="text-sm text-[#626670]">{request.fieldType}</Text>
+          </View>
+        ) : null}
       </View>
+
+      {/* Confirmation number */}
+      {request.confirmationNumber ? (
+        <View className="mb-3 rounded-lg bg-[#F0F7FF] px-3 py-2 flex-row items-center justify-between">
+          <Text className="text-xs font-semibold text-[#00B0FF] uppercase tracking-widest">Ref</Text>
+          <Text selectable className="text-sm font-bold text-[#00B0FF] tracking-widest font-mono">
+            {request.confirmationNumber}
+          </Text>
+        </View>
+      ) : null}
 
       {/* Message */}
       {request.message && (

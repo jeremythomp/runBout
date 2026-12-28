@@ -12,6 +12,7 @@ jest.mock('@/services/EventService', () => ({
   getEventById: jest.fn(),
   joinEvent: jest.fn(),
   leaveEvent: jest.fn(),
+  removeEventParticipant: jest.fn(),
   toggleEventLike: jest.fn(),
 }));
 
@@ -30,6 +31,7 @@ import {
   getEventById,
   joinEvent as joinEventService,
   leaveEvent as leaveEventService,
+  removeEventParticipant as removeEventParticipantService,
   toggleEventLike as toggleEventLikeService,
 } from '@/services/EventService';
 
@@ -182,6 +184,23 @@ describe('eventStore', () => {
     });
   });
 
+  describe('toggleEventLike', () => {
+    it('reverts the optimistic like when the service rejects it', async () => {
+      const event = makeEvent({ id: 'e1', likedBy: [] });
+      useEventStore.setState({ communityEvents: [event] });
+      (toggleEventLikeService as jest.Mock).mockRejectedValueOnce(
+        new Error('Only attendees can like this event')
+      );
+
+      await expect(useEventStore.getState().toggleEventLike('e1')).rejects.toThrow(
+        /Only attendees/
+      );
+
+      const updated = useEventStore.getState().communityEvents[0];
+      expect(updated.likedBy).not.toContain('test-user-id');
+    });
+  });
+
   describe('updateEventParticipantsForUser', () => {
     it('adds user to participants when add is true', () => {
       const event = makeEvent({ id: 'e1', participants: [] });
@@ -199,6 +218,38 @@ describe('eventStore', () => {
       useEventStore.getState().updateEventParticipantsForUser('e1', 'user-xyz', false);
       const updated = useEventStore.getState().communityEvents[0];
       expect(updated.participants).not.toContain('user-xyz');
+    });
+  });
+
+  describe('removeEventParticipant', () => {
+    it('calls removeEventParticipant service and refreshes joined/community lists', async () => {
+      (removeEventParticipantService as jest.Mock).mockResolvedValue(undefined);
+      (getUserJoinedEvents as jest.Mock).mockResolvedValue([]);
+      (getPublicEvents as jest.Mock).mockResolvedValue([]);
+
+      await useEventStore.getState().removeEventParticipant('e1', 'other-id');
+
+      expect(removeEventParticipantService).toHaveBeenCalledWith('e1', 'other-id');
+      expect(getUserJoinedEvents).toHaveBeenCalled();
+      expect(getPublicEvents).toHaveBeenCalled();
+    });
+
+    it('reverts optimistic participant removal when service fails', async () => {
+      const event = makeEvent({
+        id: 'e1',
+        participants: ['test-user-id', 'other-id'],
+      });
+      useEventStore.setState({ communityEvents: [event] });
+      (removeEventParticipantService as jest.Mock).mockRejectedValueOnce(
+        new Error('Only the organiser can remove attendees')
+      );
+
+      await expect(
+        useEventStore.getState().removeEventParticipant('e1', 'other-id')
+      ).rejects.toThrow();
+
+      const updated = useEventStore.getState().communityEvents[0];
+      expect(updated.participants).toContain('other-id');
     });
   });
 

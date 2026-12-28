@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, getAuth, GoogleAuthProvider, signInWithCredential, updateProfile } from "@react-native-firebase/auth";
 import { doc, getDoc, getFirestore, serverTimestamp, setDoc } from "@react-native-firebase/firestore";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
+import { getGoogleSignInMessage, getSignUpMessage } from "@/utils/firebaseAuthMessages";
 import { FirebaseError } from "firebase/app";
 import React, { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -19,23 +20,6 @@ import {
 } from "react-native";
 import { TextInput } from "react-native-gesture-handler";
 
-
-const mapFirebaseAuthError = (code?: string): string => {
-  switch (code) {
-    case 'auth/email-already-in-use':
-      return 'An account with this email already exists.';
-    case 'auth/invalid-email':
-      return 'Please enter a valid email address.';
-    case 'auth/weak-password':
-      return 'Password is too weak. Please choose a stronger password.';
-    case 'auth/network-request-failed':
-      return 'Network error. Please check your connection and try again.';
-    case 'auth/too-many-requests':
-      return 'Too many attempts. Please try again later.';
-    default:
-      return 'Registration failed. Please try again.';
-  }
-};
 
 interface SignupFormProps {
   onSubmit?: (data: SignupFormData) => void;
@@ -116,7 +100,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
 
     } catch (e: any) {
       const err = e as FirebaseError;
-      Alert.alert("Registration Failed", mapFirebaseAuthError(err.code));
+      Alert.alert("Registration Failed", getSignUpMessage(err.code));
     } finally {
       setLoading(false);
     }
@@ -198,40 +182,26 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSubmit }) => {
         Alert.alert('Error', 'Account created but failed to save user data. Please try again.');
       }
       
-    } catch (error: any) {
-      console.error('Google Sign-Up Error:', error);
-      
-      // Handle null/undefined error or user cancellation gracefully
-      if (!error || error?.code === 'sign_in_cancelled' || error?.code === 'sign_in_required') {
-        // User cancelled sign-in or error is null/undefined, don't show error
+    } catch (error: unknown) {
+      console.error("Google Sign-Up Error:", error);
+      if (!error) {
         return;
       }
-      
-      let errorMessage = 'Google sign-up failed. Please try again.';
-      
-      // Only proceed with error handling if error exists
-      if (error) {
-        if (error.code) {
-          switch (error.code) {
-            case 'auth/account-exists-with-different-credential':
-              errorMessage = 'An account already exists with this email using a different sign-in method.';
-              break;
-            case 'auth/email-already-in-use':
-              errorMessage = 'This email is already registered. Please try signing in instead.';
-              break;
-            case 'auth/network-request-failed':
-              errorMessage = 'Network error. Please check your connection and try again.';
-              break;
-            default:
-              errorMessage = error.message || errorMessage;
-          }
-        } else if (error.message) {
-          // If there's no code but there's a message, use it
-          errorMessage = error.message;
-        }
-        
-        Alert.alert('Google Sign-Up Failed', errorMessage);
+      const err = error as { code?: string; message?: string };
+      const code = err.code != null ? String(err.code) : undefined;
+      if (
+        code === "sign_in_cancelled" ||
+        code === "sign_in_canceled" ||
+        code === "sign_in_required" ||
+        code === "12501" ||
+        code === "10"
+      ) {
+        return;
       }
+      if ((err.message ?? "").toLowerCase().match(/cancel(c)?led/)) {
+        return;
+      }
+      Alert.alert("Google Sign-Up Failed", getGoogleSignInMessage(code));
     } finally {
       setGoogleLoading(false);
     }

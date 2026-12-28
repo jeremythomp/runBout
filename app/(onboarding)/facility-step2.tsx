@@ -32,11 +32,17 @@ const FacilityOnboardingStep2 = () => {
   } = useForm({
     resolver: zodResolver(facilityOnboardingStep2Schema),
     defaultValues: {
+      fieldTypes: [{ name: "", quantity: 1 }],
       facilityFeatures: [{ name: "", quantity: 1 }],
       amenities: [{ name: "", added: false }],
       equipment: [{ name: "", quantity: 1 }],
     },
     mode: "onChange",
+  });
+
+  const { fields: fieldTypeFields, append: appendFieldType, remove: removeFieldType } = useFieldArray({
+    control,
+    name: "fieldTypes",
   });
 
   const { fields: facilityFeatureFields, append: appendFeature, remove: removeFeature } = useFieldArray({
@@ -53,6 +59,18 @@ const FacilityOnboardingStep2 = () => {
     control,
     name: "equipment",
   });
+
+  const addFieldType = () => {
+    appendFieldType({ name: "", quantity: 1 });
+  };
+
+  const updateFieldTypeQuantity = (index: number, delta: number) => {
+    const currentFieldTypes = watch("fieldTypes");
+    if (currentFieldTypes && currentFieldTypes[index] && currentFieldTypes[index].quantity !== undefined) {
+      const newQuantity = Math.max(0, (currentFieldTypes[index].quantity || 0) + delta);
+      setValue(`fieldTypes.${index}.quantity`, newQuantity);
+    }
+  };
 
   const addFeature = () => {
     appendFeature({ name: "", quantity: 1 });
@@ -92,6 +110,7 @@ const FacilityOnboardingStep2 = () => {
       if (user) {
         const db = getFirestore();
         await updateDoc(doc(db, "users", user.uid), {
+          fieldTypes: data.fieldTypes.filter((f: any) => f.quantity > 0 && f.name.trim() !== ""),
           facilityFeatures: data.facilityFeatures.filter((f: any) => f.quantity > 0 && f.name.trim() !== ""),
           amenities: data.amenities
             .filter((a: any) => a.name.trim() !== "")
@@ -163,10 +182,89 @@ const FacilityOnboardingStep2 = () => {
             </Text>
           </View>
 
+          {/* FIELD TYPES */}
+          <View className="mb-6 px-6">
+            <Text className="mb-3 text-[10px] font-bold tracking-[0.8px] text-[#00B0FF]">
+              FIELD TYPES
+            </Text>
+            <Text className="mb-3 text-xs text-[#ACB2C0]">
+              Bookable playing spaces at your facility, e.g. &quot;Basketball court&quot; or &quot;5-a-side pitch&quot;. This is what event organizers pick when booking.
+            </Text>
+            <View className="rounded-lg bg-[#22272D] px-5 py-3">
+              {fieldTypeFields.map((field, index) => (
+                <View key={field.id}>
+                  <Controller
+                    control={control}
+                    name={`fieldTypes.${index}.name`}
+                    render={({ field: { onChange, value } }) => (
+                      <View className="flex-row items-center justify-between py-2.5">
+                        <View className="mr-2 flex-1">
+                          <TextInput
+                            className="flex-1 bg-transparent text-sm text-white"
+                            placeholder="Field type name"
+                            placeholderTextColor="#ACB2C0"
+                            value={value || ""}
+                            onChangeText={onChange}
+                          />
+                        </View>
+                        <View className="flex-row items-center gap-2">
+                          <TouchableOpacity
+                            onPress={() => updateFieldTypeQuantity(index, -1)}
+                            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                          >
+                            <Text className="text-lg font-bold text-[#00B0FF]">-</Text>
+                          </TouchableOpacity>
+                          <Text className="min-w-[30px] text-center text-sm text-white">
+                            {watch(`fieldTypes.${index}.quantity`)}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => updateFieldTypeQuantity(index, 1)}
+                            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                          >
+                            <AntDesign name="plus" size={16} color="#00B0FF" />
+                          </TouchableOpacity>
+                          {fieldTypeFields.length > 1 && (
+                            <>
+                              <View className="w-4" />
+                              <TouchableOpacity
+                                onPress={() => removeFieldType(index)}
+                                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                              >
+                                <AntDesign name="close" size={14} color="#ACB2C0" />
+                              </TouchableOpacity>
+                            </>
+                          )}
+                        </View>
+                      </View>
+                    )}
+                  />
+                  {index < fieldTypeFields.length - 1 && (
+                    <View className="h-[1px] bg-black/25" />
+                  )}
+                </View>
+              ))}
+            </View>
+
+            {/* ADD Button - Outside the gray box */}
+            <TouchableOpacity
+              onPress={addFieldType}
+              className="mt-3 flex-row items-center gap-1 self-end"
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <AntDesign name="plus" size={12} color="#00B0FF" />
+              <Text className="text-[10px] font-bold tracking-[0.8px] text-[#00B0FF]">
+                ADD
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           {/* FACILITY FEATURES */}
           <View className="mb-6 px-6">
             <Text className="mb-3 text-[10px] font-bold tracking-[0.8px] text-[#00B0FF]">
               FACILITY FEATURES
+            </Text>
+            <Text className="mb-3 text-xs text-[#ACB2C0]">
+              Everything else about your building, e.g. seating, changing rooms, showers, restrooms, or lighting.
             </Text>
             <View className="rounded-lg bg-[#22272D] px-5 py-3">
               {facilityFeatureFields.map((field, index) => (

@@ -2,6 +2,25 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // True when the signed-in caller's own user doc has isPlatformAdmin == true.
+    function isPlatformAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isPlatformAdmin == true;
+    }
+
+    function callerUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Suspended or deactivated users may still read; writes are blocked below.
+    function isCallerActive() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (!callerUserData().keys().hasAny(['suspended']) || callerUserData().suspended != true)
+        && (!callerUserData().keys().hasAny(['deactivated']) || callerUserData().deactivated != true);
+    }
+
     // --- users/{userId}: block self-granted platform admin / facility escalation ---
     function userClaimsFacilityInRequest() {
       let d = request.resource.data;
@@ -16,25 +35,45 @@ service cloud.firestore {
       let facilityOk =
         !userClaimsFacilityInRequest()
         || (d.keys().hasAny(['accountType']) && d.accountType == 'facility');
-      return !hasPlatformAdmin && facilityOk;
+      // Facility accounts must start with facilityStatus "pending".
+      // This prevents a client from self-creating an already-approved account.
+      let facilityStatusOk =
+        !userClaimsFacilityInRequest()
+        || (d.keys().hasAny(['facilityStatus']) && d.facilityStatus == 'pending');
+      return !hasPlatformAdmin && facilityOk && facilityStatusOk;
+    }
+
+    // Generic helpers for the boolean-flag / field-diff checks below, kept as
+    // separate functions (rather than local `let`s) to stay under the
+    // per-function variable limit (10) enforced by the rules compiler.
+    function hasTrueFlag(data, field) {
+      return data.keys().hasAny([field]) && data[field] == true;
+    }
+
+    function becomingTrueFlag(before, after, field) {
+      return hasTrueFlag(after, field) && !hasTrueFlag(before, field);
+    }
+
+    function fieldValueOrNull(data, field) {
+      return data.keys().hasAny([field]) ? data[field] : null;
+    }
+
+    // Block self-escalating facilityStatus (e.g. pending -> approved).
+    // Only platform admins may change this field; the update rule's
+    // isPlatformAdmin() branch bypasses this check.
+    function changingFacilityStatus(before, after) {
+      let afterStatus = fieldValueOrNull(after, 'facilityStatus');
+      return afterStatus != null && afterStatus != fieldValueOrNull(before, 'facilityStatus');
     }
 
     function userUpdatePrivilegeEscalation() {
       let before = resource.data;
       let after = request.resource.data;
-      let wasPlatformAdmin =
-        before.keys().hasAny(['isPlatformAdmin']) && before.isPlatformAdmin == true;
-      let nowPlatformAdmin =
-        after.keys().hasAny(['isPlatformAdmin']) && after.isPlatformAdmin == true;
-      let becomingPlatformAdmin = nowPlatformAdmin && !wasPlatformAdmin;
-
-      let wasFacility =
-        before.keys().hasAny(['isFacility']) && before.isFacility == true;
-      let nowFacility =
-        after.keys().hasAny(['isFacility']) && after.isFacility == true;
-      let becomingFacility = nowFacility && !wasFacility;
-
-      return becomingPlatformAdmin || becomingFacility;
+      return becomingTrueFlag(before, after, 'isPlatformAdmin')
+        || becomingTrueFlag(before, after, 'isFacility')
+        || changingFacilityStatus(before, after)
+        || (hasTrueFlag(after, 'suspended') != hasTrueFlag(before, 'suspended'))
+        || (hasTrueFlag(after, 'deactivated') != hasTrueFlag(before, 'deactivated'));
     }
 
     match /users/{userId} {
@@ -42,23 +81,27 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.auth.uid == userId
         && userCreatePrivilegeFieldsOk();
+      // A user may update their own doc (without privilege escalation), and a
+      // platform admin may update any user doc (e.g. approve/reject facilities).
       allow update: if request.auth != null
-        && request.auth.uid == userId
-        && !userUpdatePrivilegeEscalation();
+        && (
+          (request.auth.uid == userId && !userUpdatePrivilegeEscalation())
+          || isPlatformAdmin()
+        );
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     // Events collection - authenticated users can read all, write their own
     match /events/{eventId} {
       allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      allow update: if request.auth != null && (
+      allow create: if request.auth != null && isCallerActive();
+      allow update: if request.auth != null && isCallerActive() && (
         resource.data.createdByUserId == request.auth.uid ||
         request.auth.uid in resource.data.participants ||
         (resource.data.pendingInviteUserIds != null &&
          request.auth.uid in resource.data.pendingInviteUserIds)
       );
-      allow delete: if request.auth != null &&
+      allow delete: if request.auth != null && isCallerActive() &&
         resource.data.createdByUserId == request.auth.uid;
     }
 
@@ -66,8 +109,8 @@ service cloud.firestore {
     match /notifications/{notificationId} {
       allow read: if request.auth != null && 
         resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null;
-      allow update, delete: if request.auth != null && 
+      allow create: if request.auth != null && isCallerActive();
+      allow update, delete: if request.auth != null && isCallerActive() && 
         resource.data.userId == request.auth.uid;
     }
 
@@ -76,18 +119,65 @@ service cloud.firestore {
     // only create or delete their own follow edge.
     match /follows/{followId} {
       allow read: if request.auth != null;
-      allow create: if request.auth != null
+      allow create: if request.auth != null && isCallerActive()
         && request.resource.data.followerId == request.auth.uid
         && request.resource.data.followerId != request.resource.data.followedUserId
         && followId == request.resource.data.followerId + '_' + request.resource.data.followedUserId;
-      allow delete: if request.auth != null
+      allow delete: if request.auth != null && isCallerActive()
         && resource.data.followerId == request.auth.uid;
       allow update: if false;
     }
 
-    // Default rule for other collections
-    match /{document=**} {
-      allow read, write: if request.auth != null;
+    // Ads collection - any signed-in user can read (home feed banners),
+    // but only a platform admin may create/update/delete ads.
+    match /ads/{adId} {
+      allow read: if request.auth != null;
+      allow write: if isPlatformAdmin();
+    }
+
+    // Booking / participation requests - any signed-in user can read/write.
+    // (Server-side overlap and approval enforcement is handled separately.)
+    match /requests/{requestId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && isCallerActive();
+    }
+
+    function isCallerFacilityAccount() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isFacility == true;
+    }
+
+    match /facilityMemberships/{membershipId} {
+      allow read: if request.auth != null
+        && (
+          resource.data.facilityId == request.auth.uid
+          || resource.data.userId == request.auth.uid
+        );
+
+      allow create: if request.auth != null
+        && isCallerActive()
+        && isCallerFacilityAccount()
+        && request.auth.uid == request.resource.data.facilityId
+        && request.resource.data.status == 'pending'
+        && request.resource.data.role == 'admin'
+        && membershipId == request.resource.data.facilityId + '_' + request.resource.data.userId;
+
+      allow update: if request.auth != null
+        && isCallerActive()
+        && request.auth.uid == resource.data.userId
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'active'
+        && request.resource.data.facilityId == resource.data.facilityId
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.role == resource.data.role;
+
+      allow delete: if request.auth != null
+        && isCallerActive()
+        && (
+          request.auth.uid == resource.data.facilityId
+          || request.auth.uid == resource.data.userId
+        );
     }
   }
 }

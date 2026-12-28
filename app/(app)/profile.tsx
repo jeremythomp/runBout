@@ -1,4 +1,5 @@
 import AddFriendModal from "@/components/AddFriendModal";
+import FriendsListModal from "@/components/FriendsListModal";
 import Avatar from "@/components/Avatar";
 import EventCardMain from "@/components/EventCardMain";
 import FacilityProfileSection, { EditableField } from "@/components/FacilityProfileSection";
@@ -7,9 +8,15 @@ import AmenitiesEditModal from "@/components/modals/AmenitiesEditModal";
 import BasicInfoEditModal from "@/components/modals/BasicInfoEditModal";
 import ContactInfoEditModal from "@/components/modals/ContactInfoEditModal";
 import EquipmentEditModal from "@/components/modals/EquipmentEditModal";
+import FieldTypesEditModal from "@/components/modals/FieldTypesEditModal";
 import OpeningHoursEditModal from "@/components/modals/OpeningHoursEditModal";
 import { useNotifications } from "@/hooks/useNotifications";
 import { Event, getAllUserEvents } from "@/services/EventService";
+import {
+  getMembershipsForFacility,
+  revokeMembership,
+  type FacilityMembership,
+} from "@/services/FacilityMembershipService";
 import { Friend, FriendsService } from "@/services/FriendsService";
 import { useCurrentUser, useIsFacility, useIsPlatformAdmin, useUserStore } from "@/stores/userStore";
 import { getUiIcon } from "@/utils/icons";
@@ -46,6 +53,8 @@ export default function ProfileScreen() {
   const [memberSince, setMemberSince] = useState<string>("");
   const [friends, setFriends] = useState<Friend[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isFriendsListModalVisible, setIsFriendsListModalVisible] = useState(false);
+  const [removingFriendId, setRemovingFriendId] = useState<string | null>(null);
   const [isAddFriendModalVisible, setIsAddFriendModalVisible] = useState(false);
   const [userEvents, setUserEvents] = useState<Event[]>([]);
   const [eventsLoading, setEventsLoading] = useState(true);
@@ -57,6 +66,7 @@ export default function ProfileScreen() {
   const [basicInfoModalVisible, setBasicInfoModalVisible] = useState(false);
   const [contactInfoModalVisible, setContactInfoModalVisible] = useState(false);
   const [openingHoursModalVisible, setOpeningHoursModalVisible] = useState(false);
+  const [fieldTypesModalVisible, setFieldTypesModalVisible] = useState(false);
   const [amenitiesModalVisible, setAmenitiesModalVisible] = useState(false);
   const [equipmentModalVisible, setEquipmentModalVisible] = useState(false);
   const [adminModalVisible, setAdminModalVisible] = useState(false);
@@ -65,9 +75,12 @@ export default function ProfileScreen() {
   const [basicInfoExpanded, setBasicInfoExpanded] = useState(false);
   const [contactInfoExpanded, setContactInfoExpanded] = useState(false);
   const [openingHoursExpanded, setOpeningHoursExpanded] = useState(false);
+  const [fieldTypesExpanded, setFieldTypesExpanded] = useState(false);
   const [amenitiesExpanded, setAmenitiesExpanded] = useState(false);
   const [equipmentExpanded, setEquipmentExpanded] = useState(false);
   const [adminsExpanded, setAdminsExpanded] = useState(false);
+  const [facilityMemberships, setFacilityMemberships] = useState<FacilityMembership[]>([]);
+  const [membershipsLoading, setMembershipsLoading] = useState(false);
   
   // Equipment inline editing state
   const [editingEquipmentIndex, setEditingEquipmentIndex] = useState<number | null>(null);
@@ -132,8 +145,94 @@ export default function ProfileScreen() {
   };
 
   const handleViewAllFriends = () => {
-    // TODO: Navigate to friends list screen
+    setIsFriendsListModalVisible(true);
   };
+
+  const handleCloseFriendsModal = () => {
+    setIsFriendsListModalVisible(false);
+  };
+
+  const handleConfirmRemoveFriend = async (friendId: string): Promise<void> => {
+    const previous = friends;
+    setFriends((prev) => prev.filter((f) => f.id !== friendId));
+    setRemovingFriendId(friendId);
+    try {
+      await friendsService.removeFriend(friendId);
+    } catch (error) {
+      console.error("Error removing friend:", error);
+      setFriends(previous);
+      const msg =
+        error instanceof Error
+          ? error.message
+          : "Could not remove friend. Please try again.";
+      Alert.alert("Remove friend", msg);
+      setRemovingFriendId(null);
+      return;
+    }
+    try {
+      await loadFriends();
+    } catch (e) {
+      console.error("Error refreshing friends after remove:", e);
+    } finally {
+      setRemovingFriendId(null);
+    }
+  };
+
+  const loadFacilityMemberships = useCallback(async () => {
+    if (!currentUser?.id || !isFacility) return;
+    setMembershipsLoading(true);
+    try {
+      const memberships = await getMembershipsForFacility(currentUser.id);
+      setFacilityMemberships(memberships);
+    } catch (error) {
+      console.error("Error loading facility memberships:", error);
+    } finally {
+      setMembershipsLoading(false);
+    }
+  }, [currentUser?.id, isFacility]);
+
+  useEffect(() => {
+    if (isFacility) {
+      void loadFacilityMemberships();
+    }
+  }, [isFacility, loadFacilityMemberships]);
+
+  const handleRevokeAdmin = useCallback(
+    (membership: FacilityMembership) => {
+      Alert.alert(
+        "Remove admin",
+        `Remove ${membership.userDisplayName} as an admin?`,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Remove",
+            style: "destructive",
+            onPress: () => {
+              void (async () => {
+                try {
+                  await revokeMembership(membership.id);
+                  await loadFacilityMemberships();
+                } catch (error) {
+                  Alert.alert(
+                    "Error",
+                    error instanceof Error
+                      ? error.message
+                      : "Failed to remove admin."
+                  );
+                }
+              })();
+            },
+          },
+        ]
+      );
+    },
+    [loadFacilityMemberships]
+  );
+
+  const excludedAdminUserIds = useMemo(
+    () => facilityMemberships.map((m) => m.userId),
+    [facilityMemberships]
+  );
 
   const handleSettings = () => {
     if (isPlatformAdmin) {
@@ -470,6 +569,73 @@ export default function ProfileScreen() {
             </View>
           </FacilityProfileSection>
 
+          {/* Field Types Section */}
+          <FacilityProfileSection
+            title="Field Types"
+            isExpanded={fieldTypesExpanded}
+            onToggle={() => setFieldTypesExpanded(!fieldTypesExpanded)}
+          >
+            <View>
+              {currentUser?.fieldTypes && currentUser.fieldTypes.length > 0 ? (
+                currentUser.fieldTypes.map((fieldType, index) => (
+                  <View
+                    key={index}
+                    className="flex-row items-center justify-between"
+                    style={{ paddingVertical: 6 }}
+                  >
+                    <View className="flex-row items-center" style={{ gap: 8 }}>
+                      <View style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: 3,
+                        backgroundColor: '#00B0FF'
+                      }} />
+                      <Text style={{
+                        fontFamily: 'Inter',
+                        fontWeight: '400',
+                        fontSize: 14,
+                        color: '#000000'
+                      }}>
+                        {fieldType?.name} {fieldType?.quantity ? `(${fieldType.quantity})` : ""}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => setFieldTypesModalVisible(true)}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <Image
+                        source={getUiIcon("edit")}
+                        style={{ width: 11, height: 11, tintColor: "#000000" }}
+                        resizeMode="contain"
+                      />
+                    </TouchableOpacity>
+                  </View>
+                ))
+              ) : (
+                <View className="flex-row justify-between items-center">
+                  <Text style={{
+                    fontFamily: 'Inter',
+                    fontWeight: '400',
+                    fontSize: 14,
+                    color: '#6B7280'
+                  }}>
+                    No field types added
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => setFieldTypesModalVisible(true)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <Image
+                      source={getUiIcon("edit")}
+                      style={{ width: 11, height: 11, tintColor: "#000000" }}
+                      resizeMode="contain"
+                    />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          </FacilityProfileSection>
+
           {/* Amenities Section */}
           <FacilityProfileSection
             title="Amenities"
@@ -767,65 +933,103 @@ export default function ProfileScreen() {
                 </Text>
               </TouchableOpacity>
 
-              {currentUser?.admins && currentUser.admins.length > 0 ? (
-                currentUser.admins.map((admin: any, index: number) => {
-                  // Get initials from first and last name
-                  const initials = `${admin.firstName?.charAt(0) || ''}${admin.lastName?.charAt(0) || ''}`.toUpperCase() || 'AD';
-                  const fullName = `${admin.firstName || ''} ${admin.lastName || ''}`.trim() || 'Admin';
-                  
+              {membershipsLoading ? (
+                <Text style={{
+                  fontFamily: 'Inter',
+                  fontWeight: '400',
+                  fontSize: 14,
+                  color: '#6B7280'
+                }}>
+                  Loading admins...
+                </Text>
+              ) : facilityMemberships.length > 0 ? (
+                facilityMemberships.map((membership) => {
+                  const initials = membership.userDisplayName
+                    .split(/\s+/)
+                    .map((p) => p.charAt(0))
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase() || 'AD';
+
                   return (
-                    <View 
-                      key={index} 
+                    <View
+                      key={membership.id}
                       className="flex-row items-center justify-between"
                       style={{ paddingVertical: 8 }}
                     >
                       <View className="flex-row items-center" style={{ gap: 12 }}>
-                        <View 
-                          style={{ 
-                            width: 32, 
-                            height: 32, 
-                            borderRadius: 16, 
+                        <View
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 16,
                             backgroundColor: '#00B0FF',
                             alignItems: 'center',
-                            justifyContent: 'center'
+                            justifyContent: 'center',
                           }}
                         >
-                          <Text style={{ 
-                            fontFamily: 'Inter-Bold', 
-                            fontSize: 12, 
-                            color: '#FFFFFF' 
+                          <Text style={{
+                            fontFamily: 'Inter-Bold',
+                            fontSize: 12,
+                            color: '#FFFFFF',
                           }}>
                             {initials}
                           </Text>
                         </View>
                         <View>
-                          <Text style={{ 
-                            fontFamily: 'Inter', 
-                            fontWeight: '500', 
-                            fontSize: 14, 
-                            color: '#000000' 
+                          <Text style={{
+                            fontFamily: 'Inter',
+                            fontWeight: '500',
+                            fontSize: 14,
+                            color: '#000000',
                           }}>
-                            {fullName}
+                            {membership.userDisplayName}
                           </Text>
-                          <Text style={{ 
-                            fontFamily: 'Inter', 
-                            fontWeight: '400', 
-                            fontSize: 10, 
-                            color: '#6B7280' 
+                          <Text style={{
+                            fontFamily: 'Inter',
+                            fontWeight: '400',
+                            fontSize: 10,
+                            color: '#6B7280',
                           }}>
-                            {admin.email || 'No email'}
+                            {membership.userEmail || 'No email'}
+                          </Text>
+                          <Text style={{
+                            fontFamily: 'Inter',
+                            fontWeight: '500',
+                            fontSize: 10,
+                            color: membership.status === 'active' ? '#3ADE53' : '#F59E0B',
+                            marginTop: 2,
+                          }}>
+                            {membership.status === 'active' ? 'Active' : 'Pending invite'}
                           </Text>
                         </View>
                       </View>
+                      <TouchableOpacity
+                        onPress={() => handleRevokeAdmin(membership)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 6,
+                          backgroundColor: '#FEE2E2',
+                        }}
+                      >
+                        <Text style={{
+                          fontFamily: 'Inter-SemiBold',
+                          fontSize: 11,
+                          color: '#EF4444',
+                        }}>
+                          Remove
+                        </Text>
+                      </TouchableOpacity>
                     </View>
                   );
                 })
               ) : (
-                <Text style={{ 
-                  fontFamily: 'Inter', 
-                  fontWeight: '400', 
-                  fontSize: 14, 
-                  color: '#6B7280' 
+                <Text style={{
+                  fontFamily: 'Inter',
+                  fontWeight: '400',
+                  fontSize: 14,
+                  color: '#6B7280'
                 }}>
                   No admins added yet
                 </Text>
@@ -862,6 +1066,11 @@ export default function ProfileScreen() {
         onClose={() => setOpeningHoursModalVisible(false)}
         initialData={currentUser?.openingHours}
       />
+      <FieldTypesEditModal
+        visible={fieldTypesModalVisible}
+        onClose={() => setFieldTypesModalVisible(false)}
+        initialData={currentUser?.fieldTypes ?? []}
+      />
       <AmenitiesEditModal
         visible={amenitiesModalVisible}
         onClose={() => setAmenitiesModalVisible(false)}
@@ -875,6 +1084,8 @@ export default function ProfileScreen() {
       <AdminAddModal
         visible={adminModalVisible}
         onClose={() => setAdminModalVisible(false)}
+        excludedUserIds={excludedAdminUserIds}
+        onInviteSent={() => void loadFacilityMemberships()}
       />
     </SafeAreaView>
   );
@@ -1162,6 +1373,14 @@ export default function ProfileScreen() {
           </View>
         </View>
       </ScrollView>
+
+      <FriendsListModal
+        visible={isFriendsListModalVisible}
+        onClose={handleCloseFriendsModal}
+        friends={friends}
+        removingFriendId={removingFriendId}
+        onConfirmRemoveFriend={handleConfirmRemoveFriend}
+      />
 
       {/* Add Friend Modal */}
       <AddFriendModal

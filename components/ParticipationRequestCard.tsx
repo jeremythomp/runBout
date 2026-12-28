@@ -46,7 +46,7 @@ const ParticipationRequestCard: React.FC<ParticipationRequestCardProps> = ({
             setIsUpdating(true);
             try {
               await onStatusUpdate(request.id, "approved");
-            } catch (error) {
+            } catch {
               Alert.alert("Error", "Failed to approve request. Please try again.");
             } finally {
               setIsUpdating(false);
@@ -70,7 +70,7 @@ const ParticipationRequestCard: React.FC<ParticipationRequestCardProps> = ({
             setIsUpdating(true);
             try {
               await onStatusUpdate(request.id, "rejected");
-            } catch (error) {
+            } catch {
               Alert.alert("Error", "Failed to reject request. Please try again.");
             } finally {
               setIsUpdating(false);
